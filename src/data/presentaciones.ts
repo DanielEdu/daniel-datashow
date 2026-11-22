@@ -27,13 +27,13 @@ export const PRESENTACIONES: Presentacion[] = [
 		slug: 'databricks-para-negocio',
 		titulo: 'Databricks para negocio',
 		descripcion: {
-			es: 'Databricks explicado sin código para perfiles de negocio y producto: lakehouse con analogías, qué cambia con Power BI, Genie, dashboards AI/BI, Unity Catalog, Apps, agentes, cómo cobra y si tu empresa lo necesita.',
-			en: 'Databricks explained without code for business and product roles: the lakehouse through analogies, what changes with Power BI, Genie, AI/BI dashboards, Unity Catalog, Apps, agents, pricing and whether your company needs it.',
+			es: 'Databricks explicado sin código para perfiles de negocio y producto: cómo evoluciona la plataforma de datos de una empresa (on-premise, nube, CAPEX/OPEX), lakehouse con analogías, qué cambia con Power BI, Genie, dashboards AI/BI, Unity Catalog, Apps, agentes, cómo cobra y si tu empresa lo necesita.',
+			en: 'Databricks explained without code for business and product roles: how a company\'s data platform evolves (on-premise, cloud, CAPEX/OPEX), the lakehouse through analogies, what changes with Power BI, Genie, AI/BI dashboards, Unity Catalog, Apps, agents, pricing and whether your company needs it.',
 		},
 		categoria: 'databricks',
 		fecha: '2026-11-20',
 		tags: ['Negocio', 'Genie', 'Power BI', 'Unity Catalog'],
-		slides: 24,
+		slides: 28,
 	},
 	{
 		slug: 'de-sharepoint-a-un-agente',
