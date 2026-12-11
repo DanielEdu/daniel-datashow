@@ -1,6 +1,6 @@
 # Plan: sección "Certificaciones" — Databricks Certified Data Engineer Associate
 
-> Estado (11-dic-2026): **fases 0 y 1 hechas**. Verificación en docs, intro y módulo 1 (teoría + 6 preguntas) publicados en el sitio local. Siguen M2–M7 (fase 2) y el simulacro + EN (fase 3).
+> Estado (11-dic-2026): **fases 0, 1 y 2 hechas**. Intro y los 7 módulos con teoría en español y 90 preguntas en inglés (2 rondas por módulo, del tamaño de cada sección en el examen). Módulo 1 ya tiene teoría en inglés. Falta la fase 3: simulacro de 45 preguntas con cronómetro y teoría en inglés de M2–M7.
 > Fuente de verdad: Exam Guide oficial **"August 2026"** (examen publicado 4-may-2026, guía actualizada 6-ago-2026) + página oficial de la certificación + AI Prep Guide oficial.
 
 ---

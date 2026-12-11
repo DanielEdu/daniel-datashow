@@ -1,0 +1,188 @@
+import type { QuestionRound } from '../types';
+
+const O1 =
+	'Identify trends in job performance using the Lakeflow Jobs run history view to compare current execution times against historical baselines.';
+const O2 =
+	'Use the Lakeflow Jobs UI to monitor pipeline health by interpreting job statuses, viewing DAG-based task graphs to spot upstream blockers, and tracking pipeline run times and failure rates.';
+const O3 =
+	'Identify common performance bottlenecks such as data skew, shuffling, and disk spilling by interpreting stage-level metrics in the Spark UI.';
+const O4 = 'Understand the features of Liquid Clustering and predictive optimization.';
+const O5 = 'Diagnose cluster startup failures, library conflicts, and out-of-memory issues.';
+
+export const m6: QuestionRound[] = [
+	{
+		id: 'A',
+		questions: [
+			{
+				id: 'm6-a1',
+				objective: O3,
+				kind: 'code',
+				stem: 'A nightly job aggregates clickstream data with `df.groupBy("customer_id").agg(...)`. Adaptive Query Execution is enabled (the default). One stage takes 40 minutes while the rest of the job takes 5. The data engineer opens the stage page in the Spark UI and sees these Summary Metrics.\n\nWhat is the most appropriate fix?',
+				code: {
+					lang: 'text',
+					src: `Summary Metrics for 200 completed tasks
+Metric              Min     25th    Median   75th    Max
+Duration            2 s     3 s     4 s      5 s     38 min
+Shuffle Read Size   41 MB   44 MB   46 MB    49 MB   11.6 GB
+Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
+				},
+				options: [
+					'Do nothing: AQE splits skewed partitions automatically for aggregations, so the next run will balance itself',
+					'Raise `spark.sql.autoBroadcastJoinThreshold` so Spark broadcasts the skewed side of the aggregation',
+					'Salt the grouping key: add a random salt, aggregate on `(customer_id, salt)`, then aggregate again on `customer_id`',
+					'Switch the table to Liquid Clustering on `customer_id` so the shuffle read is distributed evenly',
+				],
+				answer: 2,
+				explanation:
+					'The Max of one task (38 min, 11.6 GB) is far above the 75th percentile, which signals data skew: one key holds most of the rows. The disk spill comes from that same task. AQE skew handling only applies to shuffle joins, not to aggregations, so it will not help here. Broadcast thresholds apply to joins, not to a groupBy. Liquid Clustering changes how files are laid out for reads, not how a groupBy shuffle distributes a hot key. Salting splits the hot key into several partial aggregates and then combines them.',
+				trap: 'AQE is not a universal skew fix. For a skewed groupBy the answer is salting.',
+				docs: [
+					'https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page',
+					'https://docs.databricks.com/aws/en/optimizations/aqe',
+				],
+			},
+			{
+				id: 'm6-a2',
+				objective: O4,
+				kind: 'scenario',
+				stem: 'A 4 TB events table is partitioned by `event_date`. Analysts now filter mostly by `customer_id` and `device_type`, and the set of filter columns keeps changing every few months. Many partitions hold only a few small files. The team wants better data skipping without rewriting the table design each time the access pattern changes. The table is a managed Unity Catalog table.\n\nWhich approach should the data engineer take?',
+				options: [
+					'Recreate the table with `CLUSTER BY (customer_id, device_type)` and change the keys later with `ALTER TABLE ... CLUSTER BY` when queries change',
+					'Keep `PARTITIONED BY (event_date)` and add `ZORDER BY (customer_id, device_type)` to a nightly OPTIMIZE job',
+					'Add `PARTITIONED BY (customer_id, device_type)` in addition to the current partition column',
+					'Run `VACUUM` with a retention of zero hours so the small files are removed from the partitions',
+				],
+				answer: 0,
+				explanation:
+					'Liquid Clustering replaces partitioning and ZORDER, avoids tiny-partition problems and lets you redefine the clustering keys with ALTER TABLE without rewriting the existing data (OPTIMIZE FULL reclusters it when you need to). ZORDER on a partitioned table works but needs the partition design to stay fixed and an OPTIMIZE job you maintain. Adding high-cardinality partition columns makes the small-file problem worse. VACUUM removes unreferenced files; it does not compact or reorganize live data.',
+				trap: 'Liquid Clustering cannot be combined with partitioning or ZORDER on the same table. When the scenario says the access pattern changes, think CLUSTER BY.',
+				docs: ['https://docs.databricks.com/aws/en/delta/clustering'],
+			},
+			{
+				id: 'm6-a3',
+				objective: O2,
+				kind: 'scenario',
+				stem: 'A Lakeflow Job has this DAG: `ingest` → `clean` → `publish`, plus an independent task `export` that succeeded. `notify_oncall` depends on `export` and uses the Run if condition **At least one failed**. Last night the run shows `ingest` as Failed, `clean` and `publish` as Upstream failed, and `notify_oncall` as Excluded.\n\nWhich interpretation and next step are correct?',
+				options: [
+					'Four tasks have independent defects, so each one must be debugged separately before the next run',
+					'`notify_oncall` is the root cause because it is the only task that did not execute, so its Run if condition must be changed',
+					'`clean` is the root cause, since it is the first task whose upstream result was not used and it blocked `publish`',
+					'`ingest` is the only real failure; fix it and use Repair run to re-execute the unsuccessful tasks and their dependents',
+				],
+				answer: 3,
+				explanation:
+					'In the DAG, the topmost failed task is the root cause. Tasks that did not run because their Run if condition was not satisfied are marked Upstream failed or Excluded, and they are consequences rather than defects. Here `ingest` failed, so `clean` and `publish` (default All succeeded) are Upstream failed. `notify_oncall` is Excluded only because its upstream `export` succeeded, so At least one failed was not met; that is expected behavior, not a bug. Repair run re-executes unsuccessful tasks and their dependents without redoing the successful ones.',
+				trap: 'Count only the first red task. Upstream failed and Excluded are not independent failures.',
+				docs: [
+					'https://docs.databricks.com/aws/en/jobs/run-if',
+					'https://docs.databricks.com/aws/en/jobs/repair-job-failures',
+				],
+			},
+			{
+				id: 'm6-a4',
+				objective: O5,
+				kind: 'scenario',
+				stem: 'A notebook on a classic cluster aggregates 2 billion rows in Spark and then runs `result.toPandas()` on a 400 million row result to plot it with a local library. The job fails with an out-of-memory error and the Spark UI shows executors were healthy and not spilling. The cluster has 16 workers.\n\nWhich action most directly fixes the problem?',
+				options: [
+					'Increase `spark.sql.shuffle.partitions` so each executor handles smaller partitions',
+					'Aggregate or sample the result in Spark so only a small DataFrame is brought to the driver, or plot from Spark directly',
+					'Add more workers to the cluster so executors can hold the result in memory',
+					'Enable Liquid Clustering on the source table so the scan reads less data',
+				],
+				answer: 1,
+				explanation:
+					'`toPandas()` and `collect()` pull the entire result into the memory of the driver, a single node, so the failure is a driver OOM regardless of how many healthy executors exist. The fix is to reduce the data before collecting, or to avoid collecting. More workers or more shuffle partitions help executor-side memory problems such as skew or spill, which are not occurring. Liquid Clustering speeds up reads and does not change what the driver must hold.',
+				trap: 'Executors healthy plus a failure at toPandas or collect means driver memory. Scaling workers does not fix it.',
+				docs: ['https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/'],
+			},
+		],
+	},
+	{
+		id: 'B',
+		questions: [
+			{
+				id: 'm6-b1',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'A daily Lakeflow Job usually finishes in about 20 minutes. This week the data team notices that runs take 45 minutes. They want to confirm whether the slowdown is recent, see which task grew, and later chart the average duration per day for the last 90 days across several jobs.\n\nWhich combination should the engineer use?',
+				options: [
+					'Open the job’s Runs tab (matrix) to compare run and task durations against earlier runs, and query `system.lakeflow.job_run_timeline` for the 90-day trend',
+					'Increase the job timeout to 60 minutes so that long runs stop being reported as problems',
+					'Query `system.billing.usage` to find the runs, because DBU consumption is recorded per task duration',
+					'Open the Spark UI of the last run and read the Environment tab to compare current and past Spark configurations',
+				],
+				answer: 0,
+				explanation:
+					'The Runs tab matrix shows the total duration of each run as a bar and one cell per task, so you can see when the jump started and which task changed. The Lakeflow system tables keep run data for longer periods and let you aggregate duration per day across jobs. Raising the timeout hides the symptom without diagnosing it. Billing usage measures cost, not a duration baseline by task. The Environment tab lists configuration and says nothing about historical runtimes.',
+				trap: 'A timeout stops or hides a slow run; it never explains a regression. Compare against the baseline first.',
+				docs: [
+					'https://docs.databricks.com/aws/en/jobs/monitor',
+					'https://docs.databricks.com/aws/en/admin/system-tables/jobs',
+				],
+			},
+			{
+				id: 'm6-b2',
+				objective: O3,
+				kind: 'code',
+				stem: 'A join stage on a classic cluster is slow. The Spark UI stage page shows the Summary Metrics below, and spill statistics appear at the top of the page. Task durations are consistent across the stage.\n\nWhat do these metrics indicate and what is the best remedy?',
+				code: {
+					lang: 'text',
+					src: `Summary Metrics for 40 completed tasks
+Metric              Min     25th    Median   75th    Max
+Duration            2.1 min 2.3 min 2.4 min  2.6 min 2.8 min
+Shuffle Read Size   3.1 GB  3.2 GB  3.3 GB   3.4 GB  3.6 GB
+Spill (Memory)      8.4 GB  8.9 GB  9.1 GB   9.5 GB  10 GB
+Spill (Disk)        2.0 GB  2.1 GB  2.2 GB   2.3 GB  2.5 GB`,
+				},
+				options: [
+					'Data skew: salt the join key so the largest task gets smaller',
+					'Data skew: enable AQE skew join handling, since the Max is above the median',
+					'Too few tasks of a size that fits memory: broadcast both sides of the join to avoid the shuffle',
+					'Uniform spill: each task is too big for its execution memory, so increase shuffle partitions or use larger instances',
+				],
+				answer: 3,
+				explanation:
+					'Durations and shuffle sizes are tightly grouped (Max is nowhere near 50% above the 75th percentile), so there is no skew. Every task, however, spills memory and disk because each one handles about 3.3 GB, which does not fit in the memory available per task. More shuffle partitions make each task smaller, and larger instances give each task more memory. Salting and AQE skew handling address uneven distribution, which is absent. Broadcasting both sides is not possible when 3 GB per task is being shuffled.',
+				trap: 'Skew means Max far above the rest. Uniform and high spill means undersized tasks, not a hot key.',
+				docs: ['https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page'],
+			},
+			{
+				id: 'm6-b3',
+				objective: O4,
+				kind: 'concept',
+				stem: 'A platform team enables predictive optimization at the catalog level. One schema in that catalog contains managed tables and several external tables.\n\nWhich statement correctly describes what happens?',
+				options: [
+					'Maintenance operations such as OPTIMIZE, VACUUM and ANALYZE run automatically on the managed tables, and the external tables are not covered',
+					'OPTIMIZE and ZORDER run automatically on all tables, and the team no longer needs to choose clustering keys',
+					'Only VACUUM runs automatically, and OPTIMIZE must still be scheduled with a Lakeflow Job',
+					'The feature runs on every table as long as the external location has file events enabled',
+				],
+				answer: 0,
+				explanation:
+					'Predictive optimization identifies tables that benefit from maintenance and runs OPTIMIZE, VACUUM and ANALYZE for Unity Catalog managed tables; external tables are not supported. It does not run ZORDER, and it does not choose keys unless a table uses CLUSTER BY AUTO. It handles OPTIMIZE and VACUUM both, so the existing scheduled maintenance jobs can be turned off. File events are unrelated to this feature.',
+				trap: 'Predictive optimization is a managed-table feature. External tables keep needing your own maintenance.',
+				docs: ['https://docs.databricks.com/aws/en/optimizations/predictive-optimization'],
+			},
+			{
+				id: 'm6-b4',
+				objective: O5,
+				kind: 'scenario',
+				stem: 'After a platform change, a classic all-purpose cluster stops starting. It stays in the Pending state and then terminates with a failure. The only change was a new cluster-scoped init script that installs an OS package from an internal repository that is no longer reachable.\n\nWhere should the engineer look first, and what is the likely fix?',
+				options: [
+					'The Spark UI Stages tab, to find which task failed and increase executor memory',
+					'The Jobs run history, to compare durations against the baseline and raise the task timeout',
+					'The cluster event log and the init script logs; fix or remove the failing script so the cluster can start',
+					'The query profile of the last query, to find an operator that needs a broadcast hint',
+				],
+				answer: 2,
+				explanation:
+					'If a cluster-scoped init script fails, the cluster does not finish starting. The event log shows why the cluster terminated, and the init script logs show the script output and error. Fix the script or the repository access, or remove the script. The Spark UI and query profile only exist once Spark is running and queries are executing. Job duration baselines and timeouts concern job runs, not a cluster that never starts.',
+				trap: 'A cluster that never starts has no Spark UI. Use the event log and init script logs.',
+				docs: [
+					'https://docs.databricks.com/aws/en/compute/clusters-manage',
+					'https://docs.databricks.com/aws/en/init-scripts/',
+				],
+			},
+		],
+	},
+];

@@ -1,0 +1,457 @@
+import type { QuestionRound } from '../types';
+
+const O1 =
+	'Implement data cleaning by reading bronze tables with PySpark/SQL, cleaning nulls, standardizing data types, and writing to new silver tables.';
+const O2 =
+	'Combine DataFrames with operations such as Inner join, left join, broadcast join, multiple keys, cross join, union, and union all.';
+const O3 =
+	'Manipulate columns, rows, and table structures by adding, dropping, splitting, renaming column names, applying filters, and exploding arrays.';
+const O4 =
+	'Perform data deduplication operations and aggregate operations on DataFrames, such as count, approximate count distinct, and mean, summary.';
+const O5 =
+	'Understand the basic tuning parameters (spark.sql.shuffle.partitions, spark.default.parallelism, spark.executor/driver.memory, spark.sql.autoBroadcastJoinThreshold) and re-measure the performance.';
+const O6 =
+	'Understand the difference between, and how to build, Gold layer objects such as materialized views, views, streaming tables, and tables for BI and analytics teams in Unity Catalog.';
+const O7 = 'Apply data quality checks and validation rules to ensure reliable Silver and Gold datasets.';
+
+export const m3: QuestionRound[] = [
+	{
+		id: 'A',
+		questions: [
+			{
+				id: 'm3-a1',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'A bronze table `bronze.payments` stores `amount` as a string. Some values have leading or trailing spaces (` 12.50 `) and a few contain the text `N/A`. The workspace runs with ANSI mode enabled (`spark.sql.ansi.enabled = true`). A data engineer must build `silver.payments` with `amount` as `DECIMAL(10,2)`, keeping every row, using `NULL` for values that are not numbers, and without the job failing.\n\nWhich expression should the engineer use in the silver `SELECT`?',
+				options: [
+					'`CAST(amount AS DECIMAL(10,2))`',
+					'`try_cast(TRIM(amount) AS DECIMAL(10,2))`',
+					'`COALESCE(amount, 0)` and then a cast of the result to `DECIMAL(10,2)`',
+					'`CAST(amount AS DECIMAL(10,2))` after running `na.drop()` on the bronze DataFrame',
+				],
+				answer: 1,
+				explanation:
+					'`try_cast` returns NULL when a value cannot be converted, so `N/A` becomes NULL and the row is kept, while `TRIM` removes the surrounding spaces. A plain `CAST` with ANSI mode on raises an error on `N/A` and fails the job. `COALESCE` only replaces real NULLs, and `N/A` is a non-null string, so the cast would still fail. `na.drop()` removes rows with real NULLs only, so it would not remove `N/A` and it also does not satisfy "keep every row".',
+				trap: 'The text `N/A` is not NULL. Convert it with `try_cast` (or `nullif`) first, then handle the NULL.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/try_cast',
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-ansi-compliance',
+				],
+			},
+			{
+				id: 'm3-a2',
+				objective: O2,
+				kind: 'code',
+				stem: 'A report must list every customer, with the total of their paid orders when they have one (otherwise NULL). An engineer wrote the query below. Analysts notice that customers without paid orders are missing from the output.\n\nWhat explains the result and how should it be fixed?',
+				code: {
+					lang: 'sql',
+					src: `SELECT c.id, c.name, o.total
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.status = 'PAID';`,
+				},
+				options: [
+					'`LEFT JOIN` only keeps customers that have at least one order, so it must be replaced by `FULL OUTER JOIN`',
+					'The filter runs before the join and removes the unmatched customers; adding `/*+ BROADCAST(o) */` fixes it',
+					'The `WHERE` filter on a right-table column turns the join into an inner join; moving `o.status = \'PAID\'` into the `ON` clause fixes it',
+					'The unmatched customers are NULL in `o.status`, so the query needs `DISTINCT` to bring them back',
+				],
+				answer: 2,
+				explanation:
+					'A LEFT JOIN keeps every left row with NULLs on the right side, but `WHERE o.status = \'PAID\'` is evaluated after the join and NULL = \'PAID\' is not true, so unmatched customers are filtered out and the result behaves like an inner join. Putting the condition in `ON` filters the orders before matching and keeps all customers. FULL OUTER JOIN does not change the WHERE problem. Join hints affect the physical strategy, not the result. DISTINCT cannot restore rows that were already filtered.',
+				trap: 'A WHERE predicate on the right table of a LEFT JOIN silently makes it an inner join. Filter in ON instead.',
+				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join'],
+			},
+			{
+				id: 'm3-a3',
+				objective: O2,
+				kind: 'scenario',
+				stem: 'A classic job joins a 2 TB `sales` fact table with a 60 MB `stores` dimension on `store_id`. The query profile shows a sort-merge join that shuffles the whole fact table. The engineer knows the dimension easily fits in executor memory and wants to avoid shuffling the fact table without changing the results.\n\nWhich change should the engineer make?',
+				options: [
+					'Increase `spark.sql.shuffle.partitions` to 2000 so the shuffle moves less data per task',
+					'Replace the join with `sales.crossJoin(stores)` and filter on `store_id` afterwards',
+					'Repartition `sales` by `store_id` before the join so the data is already co-located',
+					'Wrap the dimension with `broadcast(stores)` (or use `/*+ BROADCAST(stores) */`) in the join',
+				],
+				answer: 3,
+				explanation:
+					'A broadcast hint sends the small table to every executor, so the fact table is joined locally without a shuffle. At 60 MB the table is above the default 10 MB automatic threshold, so the hint is the right way to force it. More shuffle partitions still shuffle every fact row. A cross join builds a Cartesian product, which is far more expensive. Repartitioning the fact table is itself a full shuffle of 2 TB.',
+				trap: 'If one side is small enough to fit in memory, the fix is a broadcast join, not more shuffle partitions or a repartition.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints',
+					'https://docs.databricks.com/aws/en/optimizations/aqe',
+				],
+			},
+			{
+				id: 'm3-a4',
+				objective: O3,
+				kind: 'scenario',
+				stem: 'The table `silver.orders` has an `items ARRAY<STRUCT<sku: STRING, qty: INT>>` column. Some orders have an empty array and others have a NULL `items` value. A finance report must show one row per item, but it also must include every order, with NULL item columns for orders that have no items.\n\nWhich query meets these requirements?',
+				options: [
+					'`SELECT order_id, explode_outer(items) AS item FROM silver.orders`',
+					'`SELECT order_id, explode(items) AS item FROM silver.orders`',
+					'`SELECT order_id, posexplode(items) FROM silver.orders WHERE items IS NOT NULL`',
+					'`SELECT order_id, explode(coalesce(items, array())) AS item FROM silver.orders`',
+				],
+				answer: 0,
+				explanation:
+					'`explode_outer` emits one row with a NULL item when the array is NULL or empty, so no order is lost (`LATERAL VIEW OUTER explode` is the equivalent older SQL form). Plain `explode` and `posexplode` drop orders whose array is NULL or empty. Wrapping the column in `coalesce(items, array())` only converts NULL to an empty array, and `explode` still produces zero rows for an empty array.',
+				trap: '`explode` drops rows with NULL or empty arrays. When no row may be lost, use `explode_outer`.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/explode_outer',
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/explode',
+				],
+			},
+			{
+				id: 'm3-a5',
+				objective: O4,
+				kind: 'scenario',
+				stem: 'The bronze table `bronze.customers` receives a new row every time a customer profile changes, so one `customer_id` can appear many times. The silver table must contain exactly one row per `customer_id`: the row with the latest `updated_at`. The result must be deterministic from run to run.\n\nWhich approach should the data engineer use?',
+				options: [
+					'`df.dropDuplicates(["customer_id"])`',
+					'`SELECT * FROM bronze.customers QUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY updated_at DESC) = 1`',
+					'`df.distinct()` followed by a filter on the maximum `updated_at`',
+					'`df.orderBy(col("updated_at").desc()).dropDuplicates(["customer_id"])`',
+				],
+				answer: 1,
+				explanation:
+					'A window function ranks the rows inside each customer and `QUALIFY` keeps rank 1, so the latest row per key is selected explicitly and reproducibly. `dropDuplicates` on a key keeps an arbitrary row. Sorting first does not help, because the order is not guaranteed to survive the shuffle that `dropDuplicates` triggers. `distinct()` only removes rows that are identical in every column, and rows with different `updated_at` values are never identical.',
+				trap: 'dropDuplicates keeps any row per key. For the latest row per key, use ROW_NUMBER with QUALIFY (or a filter on rn = 1).',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-qualify',
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number',
+				],
+			},
+			{
+				id: 'm3-a6',
+				objective: O4,
+				kind: 'code',
+				stem: 'An engineer profiles a small contacts DataFrame in a notebook. What does the code print?',
+				code: {
+					lang: 'python',
+					src: `from pyspark.sql import functions as F
+
+df = spark.createDataFrame(
+    [("a@x.com",), ("a@x.com",), ("b@x.com",), (None,), (None,)],
+    "email string",
+)
+df.agg(
+    F.count("*").alias("rows"),
+    F.count("email").alias("non_null"),
+    F.countDistinct("email").alias("distinct_email"),
+).show()`,
+				},
+				options: [
+					'rows = 5, non_null = 5, distinct_email = 3',
+					'rows = 5, non_null = 3, distinct_email = 3',
+					'rows = 3, non_null = 3, distinct_email = 2',
+					'rows = 5, non_null = 3, distinct_email = 2',
+				],
+				answer: 3,
+				explanation:
+					'`count("*")` counts all five rows, including the ones with NULL. `count("email")` counts only non-null values, which are three. `countDistinct("email")` ignores NULLs and counts the distinct values `a@x.com` and `b@x.com`, so it returns two. NULL is not treated as a distinct value, and `count("*")` does not skip NULL rows.',
+				trap: 'count(*) counts rows, count(col) skips NULLs, and countDistinct(col) also skips NULLs.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/count',
+					'https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct',
+				],
+			},
+			{
+				id: 'm3-a7',
+				objective: O5,
+				kind: 'scenario',
+				stem: 'On a classic job cluster, a DataFrame `groupBy("country").count()` over 300 GB runs slowly. A teammate set `spark.default.parallelism` to 800 in the cluster configuration and re-ran the job. The duration and the number of shuffle tasks in the Spark UI did not change.\n\nWhich explanation is correct and what should the engineer try next?',
+				options: [
+					'AQE overrides every parallelism setting, so no configuration can change the number of shuffle tasks',
+					'The value must be set with `spark.conf.set` in the notebook because cluster configuration is ignored for parallelism',
+					'`spark.default.parallelism` applies to the RDD API, not to DataFrame shuffles; tune `spark.sql.shuffle.partitions` instead and compare the metrics',
+					'The cluster needs a larger `spark.driver.memory`, because the driver creates the shuffle tasks',
+				],
+				answer: 2,
+				explanation:
+					'DataFrame and SQL shuffles take their partition count from `spark.sql.shuffle.partitions`, while `spark.default.parallelism` only affects RDD operations, so the change had no effect. The right next step is to change the SQL setting, re-run, and compare duration and shuffle metrics. AQE can coalesce partitions but does not make every setting irrelevant. Where the setting is applied is not the issue. Driver memory has no relation to the number of shuffle tasks.',
+				trap: 'spark.default.parallelism is for RDDs. DataFrame and SQL shuffles follow spark.sql.shuffle.partitions.',
+				docs: [
+					'https://docs.databricks.com/aws/en/spark/conf',
+					'https://docs.databricks.com/aws/en/optimizations/aqe',
+				],
+			},
+			{
+				id: 'm3-a8',
+				objective: O6,
+				kind: 'scenario',
+				stem: 'Forty analysts open the same BI dashboard all day. Every tile aggregates revenue by day and region from a 4 billion row silver table. The data only needs to be at most one hour old. The team wants fast dashboard queries, governed in Unity Catalog, without paying to recompute the aggregation on each dashboard load.\n\nWhich Gold object should the data engineer create?',
+				options: [
+					'A materialized view with `SCHEDULE EVERY 1 HOUR`, defined as the aggregation over the silver table',
+					'A standard view with the aggregation query, so results are always current',
+					'A streaming table that reads the silver table with `STREAM` and aggregates by day and region',
+					'A temporary view in each analyst session, so each user controls when the data is refreshed',
+				],
+				answer: 0,
+				explanation:
+					'A materialized view stores the precomputed result and refreshes it on a schedule (incrementally when possible), so dashboard queries read a small result instead of scanning 4 billion rows. A standard view stores nothing and recalculates the aggregation for every query, which is the cost the team wants to avoid. A streaming table is meant for incremental append processing of new data, not for a governed aggregate over history. A temporary view lives in one session and is not a shared governed object.',
+				trap: 'A view recomputes on every query. For a shared heavy aggregate with tolerable staleness, use a materialized view.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view',
+					'https://docs.databricks.com/aws/en/ldp/materialized-views',
+				],
+			},
+			{
+				id: 'm3-a9',
+				objective: O7,
+				kind: 'code',
+				stem: 'A Lakeflow pipeline defines the streaming table below. In one update, the source batch has three rows: row 1 is valid; row 2 has `order_id` NULL and `amount` 30; row 3 has `order_id` 7 and `amount` -5.\n\nWhat does the update produce?',
+				code: {
+					lang: 'sql',
+					src: `CREATE OR REFRESH STREAMING TABLE silver.orders (
+  CONSTRAINT has_id    EXPECT (order_id IS NOT NULL) ON VIOLATION DROP ROW,
+  CONSTRAINT amount_ok EXPECT (amount > 0)
+)
+AS SELECT * FROM STREAM bronze.orders;`,
+				},
+				options: [
+					'Three rows are written; both violations are only reported in the metrics',
+					'One row is written; both invalid rows are dropped',
+					'Two rows are written; row 2 is dropped and row 3 is kept and counted as an `amount_ok` violation',
+					'The update fails because `amount_ok` is violated by row 3',
+				],
+				answer: 2,
+				explanation:
+					'`has_id` uses `ON VIOLATION DROP ROW`, so row 2 is discarded. `amount_ok` has no `ON VIOLATION` clause, which means the default warn behavior: row 3 is kept and the violation is recorded in the pipeline metrics. The update would only fail for a constraint declared with `ON VIOLATION FAIL UPDATE`. Only the `has_id` rule drops rows, so the result is not one row.',
+				trap: 'An expectation without ON VIOLATION is warn: it keeps the invalid rows and only counts them.',
+				docs: [
+					'https://docs.databricks.com/aws/en/ldp/expectations',
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table',
+				],
+			},
+			{
+				id: 'm3-a10',
+				objective: O7,
+				kind: 'scenario',
+				stem: 'Several independent batch jobs and ad hoc notebooks write to the regular Delta table `silver.inventory`, which is not managed by a pipeline. After a bad load, rows with `qty` less than or equal to zero reached the table. The team wants any future write with such values to be rejected, whichever job issues it.\n\nWhich solution should the data engineer apply?',
+				options: [
+					'Add `@dp.expect_or_drop("qty_ok", "qty > 0")` to each notebook that writes to the table',
+					'`ALTER TABLE silver.inventory ADD CONSTRAINT qty_positive CHECK (qty > 0)`',
+					'`ALTER TABLE silver.inventory ALTER COLUMN qty SET NOT NULL`',
+					'Declare `PRIMARY KEY (sku)` on the table so duplicate or invalid rows are rejected',
+				],
+				answer: 1,
+				explanation:
+					'A Delta CHECK constraint lives on the table, so any writer is validated and a violating write fails the whole transaction. Pipeline expectations only exist inside pipeline datasets, so a decorator in ad hoc notebooks does not protect the table. NOT NULL only blocks NULLs and still allows zero or negative quantities. Primary key constraints in Unity Catalog are informational and do not validate values.',
+				trap: 'Expectations belong to pipelines. To protect a regular Delta table from every writer, use CHECK or NOT NULL constraints.',
+				docs: [
+					'https://docs.databricks.com/aws/en/tables/constraints',
+					'https://docs.databricks.com/aws/en/ldp/expectations',
+				],
+			},
+		],
+	},
+	{
+		id: 'B',
+		questions: [
+			{
+				id: 'm3-b1',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'The bronze column `signup_date` holds strings such as `31/12/2026`. A data engineer must produce a `DATE` column in the silver table using PySpark.\n\nWhich expression meets the requirement?',
+				options: [
+					'`F.to_date(F.col("signup_date"), "dd/MM/yyyy")`',
+					'`F.col("signup_date").cast("date")`',
+					'`F.to_date(F.col("signup_date"), "yyyy-MM-dd")`',
+					'`F.trim(F.col("signup_date")).cast("timestamp")`',
+				],
+				answer: 0,
+				explanation:
+					'`to_date` with a format that matches the data (`dd/MM/yyyy`) parses the strings into a DATE. A plain `cast("date")` expects the ISO form `yyyy-MM-dd`, so it does not parse this layout. The same applies to `to_date` with `yyyy-MM-dd`, which does not match the pattern of the data. Casting to timestamp has the same ISO expectation and also changes the type to a different one from the one requested.',
+				trap: 'Dates in non-ISO strings need to_date with an explicit format. A bare cast assumes yyyy-MM-dd.',
+				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/to_date'],
+			},
+			{
+				id: 'm3-b2',
+				objective: O1,
+				kind: 'code',
+				stem: 'The DataFrame `df` has columns `id`, `name`, `qty` and these four rows: (1, "ann", 10), (2, NULL, NULL), (3, "  ", 5) and (4, "bob", NULL). The engineer runs the code below.\n\nWhat does the result contain?',
+				code: {
+					lang: 'python',
+					src: `from pyspark.sql import functions as F
+
+clean = (
+    df.na.fill({"qty": 0})
+      .dropna(subset=["name"])
+      .filter(F.trim("name") != "")
+)`,
+				},
+				options: [
+					'Rows 1, 3 and 4, with `qty` 10, 5 and 0',
+					'Only row 1, because rows with a NULL in any column are dropped',
+					'Rows 1, 2 and 4, because blank names are kept by `dropna`',
+					'Rows 1 and 4, with `qty` 10 and 0',
+				],
+				answer: 3,
+				explanation:
+					'`na.fill` first replaces the NULL quantities with 0 in rows 2 and 4. `dropna(subset=["name"])` removes row 2, whose name is NULL. The final filter removes row 3 because `trim("  ")` is an empty string. Rows 1 and 4 remain. `dropna` is limited to the `name` column, so row 4 is not dropped for its original NULL quantity, and a whitespace-only name is not NULL, so only the trim filter removes it.',
+				trap: 'Empty or blank strings are not NULL. dropna will not remove them; trim and filter will.',
+				docs: ['https://docs.databricks.com/aws/en/pyspark/'],
+			},
+			{
+				id: 'm3-b3',
+				objective: O2,
+				kind: 'scenario',
+				stem: 'A table `order_lines` has the key (`order_id`, `line_no`) and a `qty` column. A table `shipments` has the same composite key and `shipped_qty`. An engineer joins them on `order_id` only and then sums `qty`. The totals are much larger than the true quantities for orders that have several lines.\n\nWhich change fixes the problem?',
+				options: [
+					'Add a broadcast hint on `shipments`, since the totals are inflated by a bad join strategy',
+					'Join on both columns, for example `order_lines.join(shipments, ["order_id", "line_no"], "left")`',
+					'Switch to a left join and keep the join on `order_id`, because an inner join duplicates rows',
+					'Keep the join on `order_id` and call `distinct()` on the result before summing',
+				],
+				answer: 1,
+				explanation:
+					'Joining on a partial key matches every line of an order with every shipment of that order, which multiplies rows and inflates the sum. Joining on the full composite key restores one-to-one matching. A broadcast hint changes performance, not the result. A left join over the same incomplete key still produces the multiplied rows. `distinct()` on the joined rows can remove legitimate repeated values and does not correct the logic.',
+				trap: 'Inflated sums after a join usually mean a missing join key (fan-out). Join on all key columns.',
+				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join'],
+			},
+			{
+				id: 'm3-b4',
+				objective: O2,
+				kind: 'code',
+				stem: 'DataFrames `a` and `b` each have 100 rows with the same schema and column order. No duplicates exist inside either one, but 30 rows of `b` are identical to rows of `a`. Both are registered as temporary views `a` and `b`. The code below runs two counts.\n\nWhat do the two counts return, in order?',
+				code: {
+					lang: 'python',
+					src: `n_sql = spark.sql("SELECT * FROM a UNION SELECT * FROM b").count()
+n_df = a.union(b).count()`,
+				},
+				options: [
+					'`n_sql` = 170 and `n_df` = 170',
+					'`n_sql` = 200 and `n_df` = 170',
+					'`n_sql` = 170 and `n_df` = 200',
+					'`n_sql` = 200 and `n_df` = 200',
+				],
+				answer: 2,
+				explanation:
+					'SQL `UNION` removes duplicate rows, so the 30 shared rows count once and the result has 170 rows. The DataFrame `union` method behaves like SQL `UNION ALL`: it keeps every row, so it returns 200. The names are a classic trap, because the DataFrame API has no deduplicating union. `unionAll` is just an alias of `union`.',
+				trap: 'DataFrame union and unionAll never deduplicate. Only SQL UNION does.',
+				docs: [
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-setops',
+					'https://docs.databricks.com/aws/en/pyspark/',
+				],
+			},
+			{
+				id: 'm3-b5',
+				objective: O3,
+				kind: 'code',
+				stem: 'A bronze column `tags` contains values such as `a|b|c`. An engineer wants an array column with the three tags and runs the code below. The resulting array has one element per character, including the pipes.\n\nWhat is the cause and the fix?',
+				code: {
+					lang: 'python',
+					src: `from pyspark.sql import functions as F
+
+df = df.withColumn("tag_array", F.split("tags", "|"))`,
+				},
+				options: [
+					'The delimiter is a regular expression and `|` means alternation; use `F.split("tags", "\\\\|")` to match a literal pipe',
+					'`split` only accepts single-character delimiters from a list; wrap the delimiter in `F.lit("|")`',
+					'`withColumn` cannot create an array column; use `selectExpr` with `explode` instead',
+					'The column must be cast to `binary` before it can be split on special characters',
+				],
+				answer: 0,
+				explanation:
+					'The second argument of `split` is a Java regular expression. A bare `|` is the alternation operator with two empty alternatives, so it matches between every character. Escaping it as `\\|` makes it a literal pipe. `withColumn` can create array columns, `F.lit` does not change how the pattern is interpreted, and casting to binary is unrelated.',
+				trap: 'split takes a regex. Escape special characters such as | and . to split on them literally.',
+				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/split'],
+			},
+			{
+				id: 'm3-b6',
+				objective: O4,
+				kind: 'scenario',
+				stem: 'A product dashboard shows daily unique visitors computed from a table with 5 billion events per day. The exact number is not required, an error of a few percent is acceptable, and the query must run as fast and as cheaply as possible.\n\nWhich aggregation should the data engineer use?',
+				options: [
+					'`COUNT(visitor_id)` over the day, because it scans the data only once',
+					'`COUNT(DISTINCT visitor_id)` over the day, because it is the standard way to count unique values',
+					'`SELECT COUNT(*) FROM (SELECT DISTINCT visitor_id FROM events)` to get the exact value',
+					'`approx_count_distinct(visitor_id)` over the day',
+				],
+				answer: 3,
+				explanation:
+					'`approx_count_distinct` uses a probabilistic sketch with a bounded error (5% relative standard deviation by default), needs far less memory and shuffle than an exact distinct count, and fits a dashboard that tolerates small errors. `COUNT(visitor_id)` counts every non-null event, not unique visitors. `COUNT(DISTINCT ...)` and the subquery with `DISTINCT` are exact, which is more expensive on 5 billion rows.',
+				trap: 'When "approximate is fine" and the data is huge, approx_count_distinct beats an exact distinct count.',
+				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct'],
+			},
+			{
+				id: 'm3-b7',
+				objective: O5,
+				kind: 'scenario',
+				stem: 'A nightly classic job runs a large join in 42 minutes. The engineer suspects the default `spark.sql.shuffle.partitions` of 200 creates tasks that are too large. The team wants to tune it in a safe, evidence-based way.\n\nWhich approach should the engineer follow?',
+				options: [
+					'Set the value to 2000 for every job on the cluster and keep it, since more partitions are always faster',
+					'Record the baseline duration and shuffle metrics, change only this value, re-run, compare the metrics, and keep or revert the change',
+					'Change `spark.sql.shuffle.partitions`, `spark.executor.memory` and the broadcast threshold together and keep whatever finishes first',
+					'Skip measuring and apply the same value used in a colleague\'s job with a similar size',
+				],
+				answer: 1,
+				explanation:
+					'Tuning is a measure, change, re-measure loop: take a baseline in the Spark UI or query profile, modify one parameter so the effect can be attributed, run again and compare. Too many partitions create tiny tasks and scheduling overhead, so more is not always faster. Changing several parameters at once makes it impossible to know which one helped. Copying a setting from another job ignores the data volume and the plan of this job.',
+				trap: 'Tune one parameter at a time and re-measure. A setting that helped another job is not evidence for yours.',
+				docs: [
+					'https://docs.databricks.com/aws/en/optimizations/aqe',
+					'https://docs.databricks.com/aws/en/spark/conf',
+				],
+			},
+			{
+				id: 'm3-b8',
+				objective: O6,
+				kind: 'scenario',
+				stem: 'The silver table `silver.customers` contains PII columns. The analytics team needs a Gold object in Unity Catalog that exposes only `customer_id`, `segment` and `country`, always reflects the latest silver data, and does not duplicate storage or require any refresh schedule.\n\nWhich object should the data engineer create?',
+				options: [
+					'A materialized view over the three columns with `SCHEDULE EVERY 1 HOUR`',
+					'A streaming table that reads the silver table with `STREAM` and selects the three columns',
+					'A view: `CREATE VIEW gold.customers_public AS SELECT customer_id, segment, country FROM silver.customers`',
+					'A table created with `CREATE TABLE ... AS SELECT` of the three columns, run once',
+				],
+				answer: 2,
+				explanation:
+					'A view stores only the query and evaluates it when it is read, so it always shows current data, uses no extra storage and has nothing to refresh. A materialized view stores results and can be up to one refresh interval stale. A streaming table keeps its own copy and is designed for incremental append processing. A CTAS table is a one-time snapshot that goes stale as soon as silver changes.',
+				trap: 'Always current, no storage, no refresh: that is a view. Precomputed and scheduled is a materialized view.',
+				docs: [
+					'https://docs.databricks.com/aws/en/views/',
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-view',
+				],
+			},
+			{
+				id: 'm3-b9',
+				objective: O6,
+				kind: 'scenario',
+				stem: 'New JSON event files land in a Unity Catalog volume all day. A pipeline must load each file once into a Delta table, processing only newly arrived data on each refresh and never reprocessing the history. The team writes the logic in SQL.\n\nWhich statement should the data engineer use?',
+				options: [
+					'`CREATE OR REFRESH STREAMING TABLE bronze.events AS SELECT * FROM STREAM read_files(\'/Volumes/main/raw/events/\', format => \'json\')`',
+					'`CREATE MATERIALIZED VIEW bronze.events AS SELECT * FROM read_files(\'/Volumes/main/raw/events/\', format => \'json\')`',
+					'`CREATE VIEW bronze.events AS SELECT * FROM read_files(\'/Volumes/main/raw/events/\', format => \'json\')`',
+					'`CREATE OR REPLACE TABLE bronze.events AS SELECT * FROM read_files(\'/Volumes/main/raw/events/\', format => \'json\')`',
+				],
+				answer: 0,
+				explanation:
+					'A streaming table over `STREAM read_files(...)` tracks which files were already processed and handles only new ones on each refresh. The other options read the whole folder every time: a view recomputes on every query, a materialized view is a precomputed query result that is not an append-only ingestion engine, and `CREATE OR REPLACE TABLE ... AS SELECT` rewrites the table and rereads all history on each run.',
+				trap: 'Incremental ingestion of new data is a streaming table with STREAM. Batch SELECT forms reread everything.',
+				docs: [
+					'https://docs.databricks.com/aws/en/ldp/streaming-tables',
+					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table',
+				],
+			},
+			{
+				id: 'm3-b10',
+				objective: O7,
+				kind: 'scenario',
+				stem: 'A Python Lakeflow pipeline builds `silver_users`. The rules are: rows with a NULL `user_id` must be discarded; rows with an invalid `email` must stay in the table but be reported in the quality metrics; and the update must stop if any `age` is negative.\n\nWhich set of decorators implements these rules?',
+				options: [
+					'`@dp.expect_or_fail` for `user_id`, `@dp.expect_or_drop` for `email`, `@dp.expect` for `age`',
+					'`@dp.expect_or_drop` for `user_id`, `@dp.expect_or_drop` for `email`, `@dp.expect_or_fail` for `age`',
+					'`@dp.expect` for `user_id`, `@dp.expect_or_fail` for `email`, `@dp.expect_or_drop` for `age`',
+					'`@dp.expect_or_drop` for `user_id`, `@dp.expect` for `email`, `@dp.expect_or_fail` for `age`',
+				],
+				answer: 3,
+				explanation:
+					'Discarding rows is `expect_or_drop`, keeping invalid rows while counting them is the default `expect` (warn), and stopping the update is `expect_or_fail`. The correct mapping is therefore drop for `user_id`, warn for `email` and fail for `age`. The other options swap at least one action: one would fail the update on NULL ids, another would drop the emails that must be kept, and another would only warn on negative ages instead of stopping.',
+				trap: 'expect = warn (keep and count), expect_or_drop = discard, expect_or_fail = stop the update.',
+				docs: ['https://docs.databricks.com/aws/en/ldp/expectations'],
+			},
+		],
+	},
+];

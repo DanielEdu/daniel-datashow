@@ -1,0 +1,227 @@
+---
+cert: databricks-data-engineer-associate
+module: m6-troubleshooting
+title: Troubleshooting, Monitoring, and Optimization
+minutes: 18
+updated: 2026-12-11
+---
+
+<Key>
+- **Run history:** la pestaña **Runs** de un job te da una matriz con la duración total de cada run. Compara el run actual contra tus runs normales. Para tendencias largas consulta las system tables `system.lakeflow.*`.
+- **DAG del run:** lee de izquierda a derecha y busca la **primera** tarea que falló. Las dependientes quedan **Upstream failed** o **Excluded** según su condición *Run if*, y no son la causa.
+- **Spark UI, página del stage:** mira **Summary Metrics**. Si **Max** supera al **75th percentile** por 50 % o más, sospecha **skew**. Si aparece spill, falta memoria de ejecución. Serverless no tiene Spark UI: usa el **query profile**.
+- **AQE arregla skew solo en joins con shuffle.** Un `groupBy` sesgado no lo cubre: se resuelve con **salting**.
+- **Liquid Clustering** (`CLUSTER BY`) reemplaza a particiones y ZORDER, y puedes cambiar las llaves sin reescribir los datos. **Predictive optimization** corre OPTIMIZE, VACUUM y ANALYZE por ti en tablas **managed** de Unity Catalog.
+- **OOM:** si revienta el **driver**, casi siempre fue `collect()`, `toPandas()` o un broadcast grande. Si revienta un **executor**, piensa en skew, particiones enormes o spill.
+</Key>
+
+## 1. Run history: compara contra la línea base
+
+En la pantalla de un job, la pestaña **Runs** muestra una **matriz**: una columna por run, con una barra de **Run total duration** (más alta = más lenta) y una fila de celdas por tarea. Pasas el cursor por una barra o celda y ves inicio, duración y estado. La lista de runs cubre los últimos 60 días.
+
+- **Línea base:** un run sano tiene duración parecida a los anteriores. Una barra mucho más alta que el resto es la señal.
+- **Tarea responsable:** en la misma matriz, la celda de tarea que creció te dice **cuál** tarea cambió, sin abrir cada run.
+- **Aviso de duración esperada:** si configuras un expected completion time (metric threshold de duración), la UI avisa cuando un run lo excede. Solo avisa: no detiene el run (eso lo hace el *timeout*, visto en el módulo 4).
+- **Fallas:** la UI muestra un gráfico de runs terminados en las últimas 48 horas y una tabla de los errores más frecuentes del periodo.
+
+Para tendencias de semanas o meses y tasas de falla por job usas las **system tables** de Lakeflow, que viven en `system.lakeflow`: `jobs`, `job_tasks`, `job_run_timeline`, `job_task_run_timeline`, `pipelines` y `pipeline_update_timeline`.
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT job_id,
+       date_trunc('DAY', period_start_time) AS day,
+       avg(run_duration_seconds) / 60       AS avg_minutes,
+       count_if(result_state = 'FAILED')    AS failed_runs
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time >= current_date() - INTERVAL 30 DAYS
+GROUP BY job_id, date_trunc('DAY', period_start_time)
+ORDER BY job_id, day;
+```
+
+<Tip title="Detalle de system tables">
+La duración está en `run_duration_seconds` y el estado en `result_state`. Para duraciones por fase (setup, queue, execution) en jobs de varias tareas usa `job_task_run_timeline`, porque las columnas por fase de `job_run_timeline` solo se llenan en jobs de una sola tarea creados con APIs antiguas.
+</Tip>
+
+## 2. Salud del pipeline: estados y DAG
+
+Estados de un run que verás en la UI: **Queued, Pending, Running, Succeeded, Succeeded with failures, Failed, Timed Out, Canceled, Skipped**. El resultado de un run depende de sus tareas hoja (las que no tienen dependientes): si fallaron tareas pero todas las hojas terminaron bien, el run queda **Succeeded with failures**.
+
+En el **DAG** del run:
+
+1. Ubica la tarea en rojo que esté **más arriba** en el grafo: esa es la **causa raíz**.
+2. Las tareas posteriores que no corrieron porque su condición *Run if* no se cumplió quedan **Upstream failed** (condiciones All succeeded, At least one succeeded o None failed) o **Excluded** (condiciones At least one failed o All failed). Ninguna de las dos es una falla propia. *All done* siempre corre.
+3. Abre la tarea raíz, lee el error y usa **Repair run** para re-ejecutar solo lo fallido y sus dependientes.
+
+| Si ves… | Significa | Qué haces |
+|---|---|---|
+| Tarea **Failed** y las siguientes **Upstream failed** | La falla está en la primera | Arregla esa y haz Repair run |
+| Una tarea **Excluded** | Su *Run if* (At least one failed / All failed) no se cumplió: nada falló aguas arriba | Normal: es una tarea de manejo de errores que no hizo falta |
+| Run **Timed Out** | Se pasó del timeout de la tarea o del job | Revisa duración histórica y ajusta timeout o el código |
+| Run **Succeeded with failures** | Falló alguna tarea no hoja y las hojas terminaron bien | Revisa qué tarea falló aunque el run salga verde |
+
+<Trap>
+Si la pregunta muestra cinco tareas en rojo, no arregles cinco cosas. Busca la **primera** del DAG. Las demás son consecuencia, y **Excluded** no es un error.
+</Trap>
+
+## 3. Spark UI: skew, shuffle y spill
+
+Entras al Spark UI desde el run (compute classic): pestaña **Stages** → eliges el stage lento. En esa página importan dos zonas:
+
+- **Arriba:** si el stage tuvo spill, aparecen las estadísticas de **Spill (Memory)** y **Spill (Disk)**. Si no aparecen, no hubo spill.
+- **Summary Metrics:** cuantiles por task de **Duration**, **Shuffle Read Size / Records**, **Spill**, etc.
+
+Ejemplo de lectura. Stage de un join con 200 tasks:
+
+```text
+Summary Metrics for 200 completed tasks
+Metric              Min     25th    Median   75th    Max
+Duration            3 s     4 s     5 s      6 s     4.8 min
+Shuffle Read Size   58 MB   61 MB   63 MB    66 MB   9.4 GB
+Spill (Disk)        0 B     0 B     0 B      0 B     7.2 GB
+```
+
+Lectura: la mediana es de 5 s y el máximo de casi 5 min. Una task procesó 9.4 GB mientras las otras 63 MB. Eso es **skew**: una llave concentra los datos. El spill a disco viene de esa task gigante y desaparecería si la distribución fuera pareja. El stage entero espera a esa task.
+
+| Síntoma en el Spark UI | Diagnóstico | Remedio |
+|---|---|---|
+| **Max** de Duration o Shuffle Read ≥ 50 % sobre el **75th** | **Skew** | AQE (si es join), salting, broadcast de la tabla chica |
+| Todas las tasks con **Spill** parejo | Particiones muy grandes para la memoria | Más particiones o instancias con más memoria |
+| **Shuffle Read/Write** enorme en stages con joins o groupBy | **Shuffle** pesado | Filtrar y reducir columnas antes, broadcast join, menos datos al shuffle |
+| Muchísimas tasks de milisegundos | Demasiadas particiones | Menos particiones (AQE las junta después del shuffle) |
+
+### AQE y skew: el límite que cae en el examen
+
+**Adaptive Query Execution** viene activo por defecto. Divide las particiones sesgadas **solo en joins con shuffle** (sort-merge, shuffle hash). Considera sesgada una partición que supera 5 veces la mediana **y** 256 MB. **No** ayuda en broadcast joins ni en agregaciones.
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Skew en GROUP BY: sal a la llave, agrega parcial, re-agrega
+WITH partial AS (
+  SELECT customer_id, salt, sum(amount) AS part
+  FROM (SELECT *, CAST(rand() * 10 AS INT) AS salt FROM sales.events)
+  GROUP BY customer_id, salt
+)
+SELECT customer_id, sum(part) AS total
+FROM partial
+GROUP BY customer_id;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import functions as F
+
+salted = df.withColumn("salt", (F.rand() * 10).cast("int"))
+partial = salted.groupBy("customer_id", "salt").agg(F.sum("amount").alias("part"))
+result = partial.groupBy("customer_id").agg(F.sum("part").alias("total"))
+```
+
+<Trap>
+"AQE ya está activo, así que el groupBy sesgado se arregla solo" es falso. AQE maneja skew de **joins**. Para `groupBy` la respuesta es **salting**.
+</Trap>
+
+### Y en serverless, ¿dónde miro?
+
+Serverless **no tiene Spark UI**. Para el mismo diagnóstico abres el **query profile** de la consulta (en SQL warehouses y serverless), que muestra tiempo por operador, filas, spill y bytes leídos.
+
+## 4. Liquid Clustering y predictive optimization
+
+### Liquid Clustering
+
+Disposición de datos flexible que reemplaza al particionado y a ZORDER. Mejora el data skipping para filtros por las llaves de clustering.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE TABLE sales.events (event_id BIGINT, customer_id STRING, event_date DATE)
+CLUSTER BY (customer_id, event_date);
+
+ALTER TABLE sales.events CLUSTER BY (event_date);   -- cambiar llaves
+ALTER TABLE sales.events CLUSTER BY NONE;           -- quitar clustering
+CREATE TABLE sales.auto_events (event_id BIGINT, customer_id STRING)
+CLUSTER BY AUTO;                                    -- Databricks elige las llaves
+
+OPTIMIZE sales.events;        -- incremental: agrupa lo que hace falta
+OPTIMIZE sales.events FULL;   -- reagrupa TODO (tras cambiar llaves)
+```
+
+- Hasta **4 llaves**. Cambiar las llaves **no reescribe** los datos existentes: los datos nuevos usan las llaves nuevas, y `OPTIMIZE ... FULL` reagrupa todo.
+- **No se combina** con particionado ni con ZORDER en la misma tabla.
+- `CLUSTER BY AUTO` elige y cambia las llaves según las consultas reales. Requiere **predictive optimization** y una tabla managed de Unity Catalog.
+- Es la respuesta cuando las llaves de filtro cambian con el tiempo o hay problema de cardinalidad alta o particiones pequeñas.
+
+### Predictive optimization
+
+Ejecuta **OPTIMIZE, VACUUM y ANALYZE** automáticamente en tablas **managed** de Unity Catalog. No aplica a tablas external. Está **activado por defecto** y se controla por catálogo, schema o tabla. Se factura como compute serverless de jobs. Si lo tienes activo, **apaga** tus jobs programados de OPTIMIZE y VACUUM.
+
+<p class="code-label">SQL</p>
+
+```sql
+ALTER SCHEMA main.sales ENABLE PREDICTIVE OPTIMIZATION;
+ALTER TABLE main.sales.events DISABLE PREDICTIVE OPTIMIZATION;
+ALTER CATALOG main INHERIT PREDICTIVE OPTIMIZATION;
+```
+
+| Si te piden… | Eliges |
+|---|---|
+| Mantenimiento automático de OPTIMIZE y VACUUM en tablas managed sin programar jobs | **Predictive optimization** |
+| Filtros por columnas que cambian y evitar repartir por particiones | **Liquid Clustering** |
+| Que Databricks escoja las llaves de clustering | `CLUSTER BY AUTO` (con predictive optimization) |
+| Mantenimiento automático en una tabla **external** | No aplica: programa OPTIMIZE tú, o conviértela a managed |
+
+<Trap>
+Predictive optimization no corre sobre tablas external y no hace ZORDER. Y `CLUSTER BY` con `PARTITIONED BY` o `ZORDER` en la misma tabla es un distractor: no son compatibles.
+</Trap>
+
+## 5. Diagnóstico: cluster que no arranca, librerías y OOM
+
+### El cluster no arranca (classic)
+
+| Causa típica | Dónde lo ves | Qué haces |
+|---|---|---|
+| Sin capacidad o cuota en la nube, instancia no disponible | **Event log** del cluster | Otro tipo de instancia o zona, pedir cuota |
+| **Init script** que falla | Event log y logs de init scripts | Corrige el script (el cluster no arranca si el script falla) |
+| Red o VPC mal configurada | Event log | Revisar subnets, grupos de seguridad y salida a internet |
+
+### Conflictos de librerías
+
+- Las librerías **de cluster** y las instaladas con `%pip` en el notebook (alcance de notebook) pueden chocar. Fija versiones (`pkg==x.y`) y evita instalar lo mismo por dos vías.
+- Tras `%pip install`, reinicia Python con `dbutils.library.restartPython()`.
+- En **serverless** no hay librerías de cluster: usa **environments** o `%pip` en el notebook.
+
+### Out of memory: driver o executor
+
+| Dónde | Causas típicas | Remedio |
+|---|---|---|
+| **Driver** | `collect()` o `toPandas()` de un resultado grande, broadcast de una tabla grande | Agrega en Spark antes de traer datos, `limit`, no broadcastees tablas grandes, driver más grande |
+| **Executor** | Skew, particiones enormes, mucho spill | Más particiones, resolver el skew, instancias con más memoria por task |
+
+<Trap>
+Si el error ocurre justo al llamar `toPandas()` o `collect()`, la memoria que falta es la del **driver**. Subir workers o particiones no ayuda.
+</Trap>
+
+<HandsOn id="dea-m6" note="Tareas de menos de 30 min en Databricks Free Edition (ahí el catálogo por defecto es workspace). Márcalas cuando las hagas.">
+- Crea un job de dos tareas donde la segunda dependa de la primera, haz fallar la primera a propósito y mira cómo queda la segunda en el DAG. Luego usa Repair run.
+- Corre el job cinco veces y revisa la matriz de la pestaña Runs. Cambia el volumen de datos en un run y ubica la barra más alta.
+- Consulta `system.lakeflow.job_run_timeline` (si tu workspace la tiene visible) y calcula la duración promedio por día.
+- Crea una tabla con `CLUSTER BY (col)`, inserta datos, corre `OPTIMIZE` y revisa `DESCRIBE DETAIL` para ver las columnas de clustering. Cámbialas con `ALTER TABLE ... CLUSTER BY`.
+- Corre una consulta con un `JOIN` y abre su query profile, ya que Free Edition es serverless y no tiene Spark UI.
+</HandsOn>
+
+## Cheat sheet
+
+| Si ves o necesitas… | Dato |
+|---|---|
+| Comparar duraciones de runs | Pestaña Runs (matriz) o `system.lakeflow.job_run_timeline` |
+| Tarea posterior no corrió | Upstream failed (falló algo antes) / Excluded (su Run if no se cumplió) |
+| Skew en Spark UI | Max ≥ 50 % sobre el 75th percentile en Summary Metrics |
+| Spill | Estadísticas de spill arriba del stage |
+| AQE y skew | Solo joins con shuffle |
+| groupBy sesgado | Salting |
+| Serverless sin Spark UI | Query profile |
+| Cambiar llaves de clustering | `ALTER TABLE t CLUSTER BY (c)` (no reescribe; `OPTIMIZE FULL` reagrupa) |
+| Quitar clustering | `ALTER TABLE t CLUSTER BY NONE` |
+| Mantenimiento automático | Predictive optimization (managed, por defecto) |
+| OOM en `collect()` / `toPandas()` | Driver |

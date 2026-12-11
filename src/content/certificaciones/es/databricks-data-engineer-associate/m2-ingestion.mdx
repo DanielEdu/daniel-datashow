@@ -1,0 +1,366 @@
+---
+cert: databricks-data-engineer-associate
+module: m2-ingestion
+title: Data Ingestion and Loading
+minutes: 25
+updated: 2026-12-11
+---
+
+<Key>
+- **Es el módulo de decidir:** casi toda pregunta describe una fuente (volumen, frecuencia, tipo de dato, gobierno) y pide elegir entre **Auto Loader, COPY INTO, Lakeflow Connect, JDBC/REST** u otra opción.
+- **COPY INTO** es SQL, **idempotente** y sirve para miles de archivos. Un archivo ya cargado se salta aunque haya cambiado, salvo que uses `force = true`.
+- **Auto Loader** (`cloudFiles`) es incremental, escala a millones de archivos y evoluciona el esquema. Necesita `cloudFiles.schemaLocation` y un `checkpointLocation`. Con `trigger(availableNow=True)` corre como batch incremental.
+- **Esquema en Auto Loader:** sin esquema explícito el modo por defecto es `addNewColumns`. El stream **falla** una vez al ver una columna nueva y, al reiniciar, sigue con ella. Lo que no encaja va a `_rescued_data`.
+- **Lakeflow Connect managed connectors** ingestan SaaS y bases de datos con poco código. Los conectores de bases de datos usan un **gateway** y un **pipeline serverless** que escriben **streaming tables**.
+- **JDBC y REST** desde notebooks son el plan B cuando no hay conector. Las credenciales van siempre en **secrets** (`dbutils.secrets.get`) y se programan con **Lakeflow Jobs**.
+- **Semi-estructurado:** `from_json` + `explode` sobre strings JSON, o el tipo **VARIANT** con `parse_json` y la notación `col:campo`.
+</Key>
+
+## 1. Patrones de ingesta y fuentes
+
+Tres patrones que el examen mezcla en los enunciados:
+
+| Patrón | Qué hace | Ejemplo típico |
+|---|---|---|
+| **Batch** | Lee un conjunto completo (o una foto) de la fuente cada vez | Carga nocturna de una tabla de referencia por JDBC |
+| **Incremental** | Procesa solo lo que llegó desde la última ejecución | Auto Loader con `availableNow`, COPY INTO, CDC de un conector managed |
+| **Streaming** | Procesa de forma continua, con baja latencia | Un bus de mensajes (Kafka) hacia una streaming table |
+
+Incremental no es lo mismo que streaming. **Auto Loader con `trigger(availableNow=True)` es incremental y corre por lotes**: procesa todo lo pendiente y se detiene. Es el patrón barato para "llegan archivos todo el día pero reporto una vez por hora".
+
+### Taxonomía de Lakeflow Connect
+
+La documentación agrupa la ingesta de Lakeflow Connect en dos familias. La guía del examen las llama *managed* y *standard*.
+
+| Familia | Qué es | Ejemplos |
+|---|---|---|
+| **Managed connectors** | Totalmente gestionados: los configuras desde la UI, bundles, API, SDK o CLI y Databricks opera la ingesta | SaaS (Salesforce, Workday, ServiceNow, SharePoint, Google Analytics, HubSpot…), bases de datos (SQL Server, PostgreSQL, MySQL, Oracle), Kafka y RabbitMQ |
+| **Standard connectors** (en la doc, "SQL and Spark APIs") | Ingesta que tú escribes y personalizas con SQL o Spark desde object storage y buses de mensajes | **Auto Loader**, **COPY INTO**, `read_files`, Structured Streaming |
+
+- **Kinesis, Pub/Sub y Pulsar** no tienen conector managed: se leen con Structured Streaming o dentro de un Lakeflow pipeline (Lakeflow Spark Declarative Pipelines, antes DLT).
+- Hay otras vías: conectores query-based, de la comunidad, personalizados y la escritura directa con Zerobus Ingest. Para el Associate importan sobre todo las dos familias de arriba.
+
+### Subir archivos locales
+
+Desde la UI ("Create or modify a table from file upload") subes CSV, TSV, JSON, Avro, Parquet, Excel o texto y Databricks crea o sobrescribe una **tabla Delta managed**. Admite hasta 10 archivos y menos de 2 GB en total.
+
+<Trap>
+La subida de archivos es para cargas **ad hoc y pequeñas**. No es un conector de Lakeflow Connect, no es incremental y no sirve para ingesta recurrente. Si el enunciado habla de archivos que llegan todos los días, la respuesta no es la subida manual.
+</Trap>
+
+## 2. COPY INTO
+
+Carga archivos desde object storage (o un volume) a una tabla de Unity Catalog, de forma **incremental e idempotente**.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE TABLE IF NOT EXISTS main.bronze.orders;   -- tabla vacía, sin esquema
+
+COPY INTO main.bronze.orders
+FROM '/Volumes/main/raw/landing/orders/'
+FILEFORMAT = CSV
+PATTERN = '2026-12-*.csv'
+FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+COPY_OPTIONS ('mergeSchema' = 'true');
+```
+
+<p class="code-label">Python</p>
+
+```python
+spark.sql("""
+  COPY INTO main.bronze.orders
+  FROM '/Volumes/main/raw/landing/orders/'
+  FILEFORMAT = CSV
+  FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+  COPY_OPTIONS ('mergeSchema' = 'true')
+""")
+```
+
+| Cláusula | Para qué sirve |
+|---|---|
+| `FILEFORMAT` | CSV, JSON, AVRO, ORC, PARQUET, TEXT o BINARYFILE |
+| `PATTERN = 'glob'` | Filtra archivos por patrón. **No se combina con `FILES`** |
+| `FILES = (...)` | Lista explícita de archivos (máximo 1000) |
+| `FORMAT_OPTIONS` | Opciones del lector: `header`, `delimiter`, `inferSchema`… |
+| `COPY_OPTIONS ('mergeSchema' = 'true')` | Permite que el esquema de la tabla evolucione. Por defecto es `false` |
+| `COPY_OPTIONS ('force' = 'true')` | **Desactiva la idempotencia** y recarga los archivos aunque ya se hayan cargado |
+| `VALIDATE` | Revisa los datos sin escribirlos |
+
+- **Idempotente:** los archivos ya cargados se saltan **aunque hayan cambiado**. Reintentar un COPY INTO fallido no duplica datos.
+- Para empezar sin definir el esquema se crea la tabla vacía (`CREATE TABLE IF NOT EXISTS t`) y se usa `mergeSchema`.
+- COPY INTO no corre contra streaming tables.
+
+<Trap>
+"Corrigieron un archivo y lo volvieron a subir con el mismo nombre, pero COPY INTO no lo recargó." Es el comportamiento esperado. Para forzar la recarga usa `force = true`, y ten en cuenta que puedes duplicar filas.
+</Trap>
+
+## 3. Auto Loader
+
+Es el formato de lectura `cloudFiles` de Structured Streaming. Lee de S3, ADLS, GCS y volumes de Unity Catalog, y soporta JSON, CSV, XML, Parquet, Avro, ORC, TEXT y BINARYFILE.
+
+<p class="code-label">Python</p>
+
+```python
+(spark.readStream.format("cloudFiles")
+  .option("cloudFiles.format", "json")
+  .option("cloudFiles.schemaLocation", "/Volumes/main/raw/_chk/orders_schema")
+  .option("cloudFiles.schemaHints", "amount DECIMAL(10,2), tags map<string,string>")
+  .load("/Volumes/main/raw/landing/orders/")
+  .writeStream
+  .option("checkpointLocation", "/Volumes/main/raw/_chk/orders")
+  .trigger(availableNow=True)
+  .toTable("main.bronze.orders"))
+```
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REFRESH STREAMING TABLE main.bronze.orders AS
+SELECT * FROM STREAM read_files(
+  '/Volumes/main/raw/landing/orders/',
+  format => 'json'
+);
+```
+
+### Las opciones que se preguntan
+
+| Opción | Qué hace |
+|---|---|
+| `cloudFiles.schemaLocation` | Activa la **inferencia y evolución** del esquema y guarda el esquema en `_schemas`. Una ubicación por fuente. Los Lakeflow pipelines la gestionan solos |
+| `checkpointLocation` | Guarda el progreso del stream (qué archivos ya se procesaron). Es independiente del `schemaLocation` |
+| `cloudFiles.inferColumnTypes` | Sin él, JSON, CSV y XML infieren **todo como string** |
+| `cloudFiles.schemaHints` | Fija tipos de columnas concretas sin dar todo el esquema |
+| `_rescued_data` | Columna que se agrega con la inferencia y guarda, como JSON y con la ruta del archivo, lo que no se pudo parsear |
+| `.trigger(availableNow=True)` | Procesa todo lo pendiente y se detiene (batch incremental) |
+
+### `cloudFiles.schemaEvolutionMode`
+
+El **default** es `addNewColumns` cuando **no** das un esquema, y `none` cuando sí lo das.
+
+| Valor | Qué pasa con una columna nueva |
+|---|---|
+| `addNewColumns` | El stream **falla** con `UnknownFieldException` después de agregar la columna al esquema. Al reiniciar continúa. Usa Lakeflow Jobs con reintentos para reiniciarlo solo |
+| `rescue` | El esquema **no evoluciona**. Los datos nuevos van a `_rescued_data` y el stream no falla |
+| `failOnNewColumns` | Falla y no avanza hasta que actualices el esquema o borres el archivo |
+| `none` | Ignora las columnas nuevas (no evoluciona el esquema) |
+| `addNewColumnsWithTypeWidening` | Como `addNewColumns`, con ampliación de tipos (Public Preview) |
+
+<Trap>
+Una opción que diga que el stream "evoluciona el esquema sin interrumpirse" con `addNewColumns` es falsa. La falla es **esperada y se arregla reiniciando**. Si el requisito es **no fallar nunca** y conservar lo nuevo, el modo es `rescue`.
+</Trap>
+
+### Detección de archivos nuevos
+
+| Modo | Cómo funciona | Cuándo |
+|---|---|---|
+| **Directory listing** (default) | Lista el directorio en cada ejecución | Pocos archivos o setup simple. No requiere permisos extra |
+| **File notification** con **file events** | Usa notificaciones de la nube administradas por Unity Catalog (`cloudFiles.useManagedFileEvents = true`) | Muchos archivos o directorios grandes. La doc lo recomienda. Requiere una external location con file events (DBR 14.3 LTS o superior) |
+
+La opción clásica por stream es `cloudFiles.useNotifications`. La inferencia de esquema muestrea los primeros 50 GB o 1000 archivos.
+
+## 4. Lakeflow Connect: conectores managed
+
+Los conectores managed de bases de datos tienen estas piezas:
+
+```text
+Fuente (SQL Server, PostgreSQL, MySQL, Oracle)
+   │  Connection (securable de Unity Catalog con las credenciales)
+   ▼
+Ingestion gateway  ── compute classic, continuo
+   │  captura snapshots y change logs antes de que la fuente trunque sus logs
+   ▼
+Staging en un volume de UC (se purga a los 30 días)
+   ▼
+Ingestion pipeline  ── serverless
+   ▼
+Streaming tables en Unity Catalog (destino)
+```
+
+- La **connection** guarda cómo llegar a la fuente y las credenciales, y se gobierna con Unity Catalog.
+- El **gateway** corre en compute classic y de forma continua. Su razón de ser es no perder cambios si la fuente trunca sus logs.
+- El **ingestion pipeline** es serverless. La primera ejecución es una **carga completa** y las siguientes son **incrementales**.
+- El destino son **streaming tables**. Cada **schedule** que configuras crea un **job** que tiene el pipeline como tarea.
+
+<Trap>
+El gateway es la pieza propia de los conectores de **bases de datos** (CDC). Y si el enunciado pide "cero infraestructura que administrar y sin código", la respuesta es un conector managed, no un notebook con JDBC.
+</Trap>
+
+## 5. JDBC/ODBC y REST desde notebooks
+
+Cuando no hay conector managed, o la tabla es pequeña, escribes el código tú. Dos reglas: **las credenciales van en secrets** y **se programa con Lakeflow Jobs**.
+
+<p class="code-label">Python</p>
+
+```python
+df = (spark.read.format("jdbc")
+  .option("url", "jdbc:postgresql://pg.corp.example:5432/sales")
+  .option("dbtable", "public.customers")
+  .option("user", dbutils.secrets.get("etl", "pg_user"))
+  .option("password", dbutils.secrets.get("etl", "pg_password"))
+  .load())
+df.write.mode("overwrite").saveAsTable("main.bronze.customers")
+```
+
+<p class="code-label">Python</p>
+
+```python
+import requests
+
+token = dbutils.secrets.get("etl", "api_token")
+resp = requests.get("https://api.example.com/v1/orders",
+                    headers={"Authorization": f"Bearer {token}"}, timeout=30)
+resp.raise_for_status()
+df = spark.createDataFrame(resp.json()["items"])
+df.write.mode("append").saveAsTable("main.bronze.api_orders")
+```
+
+- Puedes aterrizar el resultado **directo en una tabla** o **como archivos en un volume** (por ejemplo JSON crudo) para procesarlos después con Auto Loader.
+- Un job de Lakeflow Jobs con una tarea Notebook y un trigger programado cubre la orquestación (reintentos, alertas, dependencias).
+- JDBC lee **tablas completas o consultas**. No hace CDC por sí solo: para cambios continuos desde una base de datos, el conector managed es la mejor respuesta.
+
+<Trap>
+Una contraseña escrita en el notebook, en un widget o en una variable de entorno del job **nunca** es la respuesta correcta. Es `dbutils.secrets.get("scope", "key")`.
+</Trap>
+
+## 6. Semi-estructurado y no estructurado
+
+### JSON como string: `from_json`, `schema_of_json`, `explode`
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Ver el esquema que infiere Spark desde un ejemplo
+SELECT schema_of_json('{"id":1,"tags":["a","b"],"user":{"name":"Ana"}}');
+
+SELECT e.id, e.user.name AS user_name, explode(e.tags) AS tag
+FROM (
+  SELECT from_json(payload,
+                   'id INT, tags ARRAY<STRING>, user STRUCT<name: STRING>') AS e
+  FROM main.bronze.events_raw
+);
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import functions as F
+
+schema = "id INT, tags ARRAY<STRING>, user STRUCT<name: STRING>"
+df = (spark.table("main.bronze.events_raw")
+  .select(F.from_json("payload", schema).alias("e"))
+  .select("e.id", F.col("e.user.name").alias("user_name"),
+          F.explode("e.tags").alias("tag")))
+```
+
+- `from_json(col, schema)` convierte un string JSON en `STRUCT`. `schema_of_json` te da el esquema a partir de un ejemplo.
+- Los campos de un `STRUCT` se leen con punto (`e.user.name`). `explode` convierte un array en una fila por elemento y **descarta** las filas con array nulo o vacío (`explode_outer` las conserva).
+- En una columna **string** con JSON también puedes usar la notación `raw:a.b` para extraer campos sin definir un esquema.
+
+### VARIANT
+
+`VARIANT` guarda JSON semi-estructurado sin esquema fijo y lo lee de forma eficiente. Requiere DBR 15.4 o superior.
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT raw:order.id::int          AS order_id,
+       raw:order.items[0].sku::string AS first_sku
+FROM (
+  SELECT parse_json(payload) AS raw FROM main.bronze.events_raw
+);
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql.functions import col, parse_json
+
+df_v = (spark.table("main.bronze.events_raw")
+  .select(parse_json(col("payload")).alias("raw")))
+df_v.write.mode("overwrite").saveAsTable("main.silver.events_variant")
+```
+
+- `parse_json(string)` produce un VARIANT.
+- `raw:campo.subcampo` navega por la ruta. Los arrays se indexan desde **0** (`raw:items[0]`) y los nombres de campo distinguen mayúsculas.
+- `::tipo` convierte el resultado (`raw:order.id::int`). También existe `variant_get(raw, '$.order.id', 'int')`.
+
+| Necesitas… | Usa |
+|---|---|
+| Esquema estable y conocido, filtros rápidos | `from_json` con un esquema → columnas `STRUCT` |
+| Esquema variable o que cambia por registro | **VARIANT** con `parse_json` |
+| Una fila por elemento de un array | `explode` (o `explode_outer` si no quieres perder filas) |
+| Descubrir el esquema de un ejemplo | `schema_of_json` |
+
+### No estructurado: `binaryFile` y volumes
+
+Imágenes, PDFs y audio se guardan como archivos en un **volume** de Unity Catalog. Con el formato `binaryFile` (Auto Loader, COPY INTO o `read_files`) obtienes una fila por archivo con `path`, `modificationTime`, `length` y `content` (los bytes).
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT path, length
+FROM read_files('/Volumes/main/raw/contracts/', format => 'binaryFile');
+```
+
+<p class="code-label">Python</p>
+
+```python
+(spark.readStream.format("cloudFiles")
+  .option("cloudFiles.format", "binaryFile")
+  .load("/Volumes/main/raw/contracts/")
+  .writeStream
+  .option("checkpointLocation", "/Volumes/main/raw/_chk/contracts")
+  .trigger(availableNow=True)
+  .toTable("main.bronze.contracts_files"))
+```
+
+## 7. Tabla de decisión: ¿qué uso para ingestar?
+
+| Si te piden… | Eliges |
+|---|---|
+| Archivos nuevos en object storage, **millones**, esquema que cambia, incremental | **Auto Loader** |
+| Archivos en object storage, **miles**, usuarios SQL, simple y reintentable | **COPY INTO** |
+| Recargar un subconjunto de archivos ya cargados | **COPY INTO** con `force = true` y `FILES` o `PATTERN` |
+| Usuarios SQL a escala, ingesta de archivos continua y gestionada | **Streaming table** con `read_files` (Auto Loader por debajo) |
+| SaaS (Salesforce, Workday, ServiceNow…) sin código a medida | **Lakeflow Connect managed connector** |
+| Base de datos transaccional con cambios continuos (CDC) | **Managed connector** de BD (gateway + pipeline) |
+| Kafka con poca operación | **Managed connector** (Kafka) |
+| Kinesis, Pub/Sub o Pulsar | **Structured Streaming** o un Lakeflow pipeline |
+| Fuente sin conector, tabla pequeña, carga nocturna | **JDBC o REST en un notebook**, con secrets, en Lakeflow Jobs |
+| Un CSV puntual de un analista | **Subida de archivos** desde la UI |
+| JSON de esquema variable | **VARIANT** con `parse_json` |
+| PDFs o imágenes | **Volume** + `binaryFile` |
+
+Los criterios que dan las preguntas son **volumen** (miles contra millones), **frecuencia** (una vez al día contra continuo), **tipo de dato** (archivos, SaaS, base de datos, mensajes) y **gobierno** (Unity Catalog para tablas, volumes y connections). Cuando dos opciones sirven, gana la que pide menos código y menos operación.
+
+<HandsOn id="dea-m2" note="Tareas de menos de 30 min en Databricks Free Edition (ahí el catálogo por defecto es workspace). Márcalas cuando las hagas.">
+- Crea un volume y sube dos CSV a una carpeta. Carga la tabla con `COPY INTO` (con `mergeSchema`). Corre el comando otra vez y comprueba que no carga nada. Vuelve a correrlo con `force = true` y mira el duplicado.
+- Con Auto Loader y `trigger(availableNow=True)`, ingesta JSON desde un volume con `schemaLocation` y `checkpointLocation`. Agrega un archivo con una columna nueva y observa la falla con `addNewColumns`. Reinicia y revisa el esquema.
+- Repite la lectura con `cloudFiles.schemaEvolutionMode = rescue` y mira cómo la columna nueva cae en `_rescued_data`.
+- Crea un secret scope y un secreto con el CLI de Databricks (`databricks secrets create-scope etl` y `databricks secrets put-secret etl api_token`). Desde un notebook, léelo con `dbutils.secrets.get`, llama a una API REST pública y escribe el resultado en una tabla Delta. Programa el notebook como una tarea de Lakeflow Jobs.
+- Crea una tabla con `parse_json` y consulta campos con `raw:campo::tipo`. Compara con `from_json` más `explode` sobre un array.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Sintaxis o dato |
+|---|---|
+| Cargar archivos de forma incremental con SQL | `COPY INTO t FROM 'ruta' FILEFORMAT = CSV` |
+| Filtrar archivos en COPY INTO | `PATTERN = 'glob'` (no con `FILES`) |
+| Opciones del lector en COPY INTO | `FORMAT_OPTIONS ('header' = 'true')` |
+| Evolucionar el esquema en COPY INTO | `COPY_OPTIONS ('mergeSchema' = 'true')` (default false) |
+| Recargar archivos ya cargados | `COPY_OPTIONS ('force' = 'true')` |
+| Leer con Auto Loader | `spark.readStream.format("cloudFiles")` |
+| Inferir y evolucionar esquema | `cloudFiles.schemaLocation` |
+| Tipos reales en JSON o CSV | `cloudFiles.inferColumnTypes` o `cloudFiles.schemaHints` |
+| Default de evolución | `addNewColumns` (sin esquema) o `none` (con esquema) |
+| No fallar y conservar lo nuevo | `rescue` → `_rescued_data` |
+| Batch incremental | `.trigger(availableNow=True)` |
+| Detectar muchos archivos | File notification con file events (`cloudFiles.useManagedFileEvents`) |
+| Conector managed de BD | Connection + gateway + pipeline serverless → streaming tables |
+| JDBC con credenciales | `dbutils.secrets.get("scope", "key")` |
+| JSON string a struct | `from_json(col, schema)`; esquema con `schema_of_json` |
+| Array a filas | `explode` (descarta vacíos) / `explode_outer` |
+| JSON sin esquema fijo | `parse_json(col)` y `raw:campo.sub::tipo` |
+| Archivos no estructurados | Volume + `format => 'binaryFile'` |

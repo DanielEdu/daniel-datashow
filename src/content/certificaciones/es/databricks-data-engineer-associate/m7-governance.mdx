@@ -1,0 +1,220 @@
+---
+cert: databricks-data-engineer-associate
+module: m7-governance
+title: Governance and Security
+minutes: 22
+updated: 2026-12-11
+---
+
+<Key>
+- **Managed:** Unity Catalog administra almacenamiento y ciclo de vida. `DROP TABLE` borra metadata **y datos**, pero puedes recuperarla con `UNDROP` (7 días por defecto). **External:** los datos viven en tu `LOCATION`. `DROP` solo borra metadata y los archivos se quedan.
+- **Conversión:** `ALTER TABLE ... SET MANAGED` pasa external → managed y `UNSET MANAGED` la devuelve dentro de **14 días**. **No existe** managed → external: se crea una nueva y se copia con CTAS.
+- **Para leer una tabla necesitas tres privilegios:** `USE CATALOG` + `USE SCHEMA` + `SELECT`. Los privilegios se heredan hacia abajo.
+- **`DENY` es la trampa de esta guía:** Unity Catalog no tiene `DENY SELECT` ni deny por columna. Para restringir visibilidad usas **row filters**, **column masks** o **ABAC**.
+- **Row filter y column mask:** una función SQL con `is_account_group_member()` que se adjunta a la tabla (`SET ROW FILTER`, `SET MASK`). Quitas el filtro o mask **antes** de borrar la función.
+- **ABAC:** políticas con `CREATE POLICY` que se enganchan a **governed tags** (`has_tag_value`) en un catálogo o schema y aplican a tablas actuales y futuras. Escalan mejor que un mask por tabla.
+</Key>
+
+## 1. Tablas managed vs external
+
+| | **Managed** | **External** |
+|---|---|---|
+| Dónde viven los datos | En el almacenamiento que Unity Catalog administra | En una ruta tuya (`LOCATION`) dentro de una **external location** |
+| Quién gestiona el ciclo de vida | Unity Catalog (por ejemplo, predictive optimization) | Tú |
+| `DROP TABLE` | Borra metadata y datos (recuperable con `UNDROP`) | Borra solo metadata; los archivos **quedan** |
+| Formato | Delta | Delta y otros formatos |
+| Recomendada | Sí, por defecto | Cuando otros sistemas necesitan escribir o leer la ruta directamente |
+
+Una external location combina una ruta de almacenamiento con una **storage credential**. Para crear una tabla external necesitas `CREATE EXTERNAL TABLE` sobre esa external location.
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Managed: sin LOCATION
+CREATE TABLE main.sales.orders (id BIGINT, amount DECIMAL(10,2));
+
+-- External: con LOCATION dentro de una external location
+CREATE TABLE main.sales.orders_ext (id BIGINT, amount DECIMAL(10,2))
+LOCATION 's3://acme-lake/sales/orders_ext';
+
+DROP TABLE main.sales.orders;      -- managed: se borra todo
+UNDROP TABLE main.sales.orders;    -- recuperable en la ventana de retención (7 días)
+```
+
+<p class="code-label">Python</p>
+
+```python
+(df.write.format("delta")
+   .option("path", "s3://acme-lake/sales/orders_ext")   # con path = external
+   .saveAsTable("main.sales.orders_ext"))
+```
+
+### Convertir entre tipos
+
+```sql
+ALTER TABLE main.sales.orders_ext SET MANAGED;     -- external -> managed
+ALTER TABLE main.sales.orders_ext UNSET MANAGED;   -- rollback, dentro de 14 días
+```
+
+- `SET MANAGED` requiere que seas owner o tengas `MANAGE`, y compute con DBR 17.3 LTS o superior (o serverless). Pausa los jobs de OPTIMIZE sobre la tabla y reinicia los streams que la usan.
+- `UNSET MANAGED` la regresa a external si lo haces dentro de **14 días**.
+- **Managed → external no existe.** Para lograrlo creas una tabla external nueva y copias con `CREATE TABLE ... LOCATION ... AS SELECT`.
+
+<Trap>
+Una opción que diga "`ALTER TABLE ... SET EXTERNAL`" o "convierte la tabla managed en external sin copiar datos" es distractor. La única conversión directa es **external → managed**. Y "después de un DROP de una tabla managed los datos se pierden para siempre" también es falsa dentro de la ventana de `UNDROP`.
+</Trap>
+
+## 2. Control de acceso: GRANT, REVOKE y la trampa de DENY
+
+El modelo es jerárquico: **metastore → catalog → schema → tabla**. Un privilegio concedido en un nivel se **hereda** a los objetos de abajo.
+
+| Para… | Necesita |
+|---|---|
+| Leer una tabla | `USE CATALOG` en el catalog + `USE SCHEMA` en el schema + `SELECT` en la tabla (o heredado de arriba) |
+| Insertar o actualizar | Lo mismo con `MODIFY` en lugar de `SELECT` |
+| Crear tablas en un schema | `USE SCHEMA` + `CREATE TABLE` en el schema (y `USE CATALOG`) |
+| Ver que el objeto existe y pedir acceso | `BROWSE` (sin `USE CATALOG` ni lectura de datos) |
+| Dar o quitar permisos, transferir ownership | Ser owner o tener `MANAGE`. `MANAGE` **no** da lectura de datos |
+
+<p class="code-label">SQL</p>
+
+```sql
+GRANT USE CATALOG ON CATALOG main TO `finance-team`;
+GRANT USE SCHEMA  ON SCHEMA  main.sales TO `finance-team`;
+GRANT SELECT      ON TABLE   main.sales.orders TO `finance-team`;
+
+-- Un grant amplio hereda hacia abajo:
+GRANT SELECT ON SCHEMA main.sales TO `finance-team`;   -- todas las tablas, también las futuras
+
+REVOKE SELECT ON TABLE main.sales.orders FROM `finance-team`;
+SHOW GRANTS ON TABLE main.sales.orders;
+
+-- Service principal: por application ID entre backticks
+GRANT SELECT ON TABLE main.sales.orders TO `4c2a9f10-5a0e-47d3-8b1a-0e6d3f2a9c11`;
+```
+
+Principales válidos: **usuarios**, **grupos** (de cuenta) y **service principals**. Es mejor conceder a grupos que a usuarios sueltos. Por la UI haces lo mismo desde **Catalog Explorer → pestaña Permissions → Grant**, en el objeto del nivel correcto.
+
+- El owner de un objeto tiene todos los privilegios implícitamente, pero **igual necesita** `USE CATALOG` y `USE SCHEMA` en los padres.
+- `ALL PRIVILEGES` **no incluye** `MANAGE`, `EXTERNAL USE SCHEMA` ni `READ METADATA`.
+
+### El `DENY` de la guía
+
+La guía del examen dice "GRANT, REVOKE, and DENY". En Unity Catalog **no existe `DENY SELECT`** sobre una tabla ni un deny a nivel de columna. Quitas acceso con `REVOKE`, o restringes visibilidad con row filters, column masks o ABAC. Lo único parecido son las **políticas ABAC de tipo DENY** (Beta), que solo niegan `MANAGE ACCESS CONTROL`, es decir, la capacidad de administrar permisos. No sirven para esconder una columna.
+
+<Trap>
+Si una respuesta dice "`DENY SELECT` sobre la columna `salary`" o "aplica un DENY al grupo", es distractor (la muestra oficial 7 lo usa así). Para esconder una columna a un grupo, la respuesta es un **column mask**.
+</Trap>
+
+### Tabla de decisión
+
+| Escenario | Respuesta |
+|---|---|
+| Un grupo tiene `SELECT` en `main.sales.orders` pero la consulta falla porque no puede acceder al schema | Falta `USE SCHEMA` (o `USE CATALOG`) |
+| Un grupo debe leer todas las tablas de un schema, incluidas las futuras | `GRANT SELECT` en el **schema** (más `USE CATALOG` y `USE SCHEMA`) |
+| Un jefe de datos debe repartir permisos pero no leer los datos | `MANAGE` sobre el objeto |
+| Alguien debe descubrir tablas y pedir acceso sin leerlas | `BROWSE` |
+| Un pipeline desatendido debe leer una tabla | Grants al **service principal** |
+
+## 3. Row filters y column masks
+
+Ambos son **funciones SQL** que Unity Catalog evalúa al consultar la tabla. Deciden según **quién** consulta, normalmente con la pertenencia a un grupo.
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Row filter: cada región ve lo suyo; el grupo admin ve todo
+CREATE FUNCTION main.gov.us_filter(region STRING)
+RETURN IF(is_account_group_member('admin'), true, region = 'US');
+
+ALTER TABLE main.sales.orders SET ROW FILTER main.gov.us_filter ON (region);
+ALTER TABLE main.sales.orders DROP ROW FILTER;
+
+-- Column mask: solo RRHH ve el valor real
+CREATE FUNCTION main.gov.ssn_mask(ssn STRING)
+RETURN CASE WHEN is_account_group_member('HumanResourceDept') THEN ssn
+            ELSE '***-**-****' END;
+
+ALTER TABLE main.hr.users ALTER COLUMN ssn SET MASK main.gov.ssn_mask;
+ALTER TABLE main.hr.users ALTER COLUMN ssn DROP MASK;
+```
+
+<p class="code-label">Python</p>
+
+```python
+spark.sql("""
+  ALTER TABLE main.hr.users ALTER COLUMN ssn SET MASK main.gov.ssn_mask
+""")
+```
+
+- **Un** row filter por tabla y **un** mask por columna.
+- Usa `is_account_group_member()` (grupos **de cuenta**, recomendado en Unity Catalog). `is_member()` mira grupos **del workspace** y es el patrón heredado.
+- **Orden:** quita el filtro o el mask **antes** de `DROP FUNCTION`. Si borras la función primero, la tabla queda inaccesible.
+- Para aplicarlos necesitas `EXECUTE` sobre la función, `USE` en sus padres y ser owner de la tabla o tener `MANAGE` más `SELECT`.
+- La alternativa anterior son las **vistas dinámicas** (una vista con `CASE` o `WHERE` que usa `is_account_group_member`). Filtros y masks se aplican a la **tabla**, así que quien la consulta por cualquier vía los recibe.
+
+<Trap>
+Una vista que oculta la columna funciona, pero solo protege a quien consulta **la vista**. Si el escenario pide que la regla aplique a la **tabla** en cualquier acceso, la respuesta es el column mask o el row filter.
+</Trap>
+
+## 4. ABAC: políticas por tags
+
+**ABAC** (attribute-based access control) define la regla **una vez** y la liga a **governed tags**. Cada vez que aparece una columna o tabla con el tag, la política se aplica sola.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE FUNCTION main.gov.ssn_last_n(ssn STRING, n INT)
+RETURNS STRING RETURN right(ssn, n);
+
+CREATE POLICY mask_ssn
+ON SCHEMA prod.customers
+COLUMN MASK main.gov.ssn_last_n
+TO `us_analysts` EXCEPT `admins`
+FOR TABLES
+MATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn
+ON COLUMN ssn
+USING COLUMNS (4);
+```
+
+- Tipos de política: `ROW FILTER` y `COLUMN MASK`. Los destinatarios se indican con `TO ... EXCEPT ...`.
+- Las condiciones usan `has_tag('tag')` o `has_tag_value('tag', 'valor')`, y el tag debe ser un **governed tag**.
+- La política se define en un **catalog, schema o tabla** y se aplica a todas las tablas de ese alcance que coincidan, **incluidas las futuras**.
+- Para crearla necesitas `MANAGE` (o ser owner) sobre el alcance y `EXECUTE` sobre la función.
+- Necesita compute serverless o DBR 16.4 o superior.
+
+| | **Mask / filter por tabla** | **ABAC** |
+|---|---|---|
+| Dónde se define | En cada tabla o columna (`SET MASK`) | Una política en catalog o schema |
+| Tablas nuevas con datos sensibles | Alguien debe acordarse de aplicarlo | Quedan cubiertas al llevar el tag |
+| Mantenimiento con cientos de tablas | Alto | Bajo |
+| Cambiar la regla | Reaplicar en cada tabla | Editar la política |
+
+<Trap>
+Si una tabla tiene un mask por tabla y otra política ABAC con funciones distintas para el mismo usuario sobre la misma columna, el acceso falla con un error. No se "suman".
+</Trap>
+
+<HandsOn id="dea-m7" note="Tareas de menos de 30 min en Databricks Free Edition (ahí el catálogo por defecto es workspace). Algunas funciones de gobierno pueden depender del plan: anota lo que no puedas hacer.">
+- Crea una tabla managed, haz `DROP TABLE` y recupérala con `UNDROP TABLE`. Mira en Catalog Explorer cómo desaparece y vuelve.
+- Corre `SHOW GRANTS` sobre una tabla tuya y otorga `SELECT` en el schema a un grupo. Nota qué otros privilegios USE hacen falta.
+- Crea una función con `is_account_group_member` y aplícala como column mask a una columna. Consulta la tabla y luego haz `DROP MASK` antes de `DROP FUNCTION`.
+- Aplica un row filter por región y prueba la tabla con y sin pertenecer al grupo exento (si solo tienes tu usuario, valida la lógica con un `CASE` por valor).
+- Lee la documentación de `CREATE POLICY` y escribe en un archivo una política ABAC que enmascare una columna con tag `pii` en un schema.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Sintaxis o dato |
+|---|---|
+| Recuperar una managed borrada | `UNDROP TABLE t` (7 días por defecto) |
+| Pasar external → managed | `ALTER TABLE t SET MANAGED` |
+| Revertir esa conversión | `ALTER TABLE t UNSET MANAGED` (dentro de 14 días) |
+| Pasar managed → external | No existe: crear external nueva y CTAS |
+| Leer una tabla | `USE CATALOG` + `USE SCHEMA` + `SELECT` |
+| Quitar un permiso | `REVOKE ... FROM principal` (no hay `DENY SELECT`) |
+| Ver permisos | `SHOW GRANTS ON TABLE t` |
+| Repartir permisos sin leer datos | `MANAGE` |
+| Ocultar columna por grupo | `ALTER TABLE t ALTER COLUMN c SET MASK fn` |
+| Filtrar filas por grupo | `ALTER TABLE t SET ROW FILTER fn ON (col)` |
+| Función de pertenencia | `is_account_group_member()` (no `is_member()`) |
+| Regla por tag a escala | `CREATE POLICY ... MATCH COLUMNS has_tag_value(...)` |

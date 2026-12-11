@@ -1,0 +1,305 @@
+import type { QuestionRound } from '../types';
+
+const O1 =
+	'Differentiate between managed and external tables in Unity Catalog and perform basic operations (create, modify, delete, and convert between managed and external tables) on them.';
+const O2 =
+	'Configure access controls using the UI and SQL by applying GRANT, REVOKE, and DENY privileges to principals (users, groups, and service principals) at appropriate levels of the security hierarchy.';
+const O3 = 'Understand column-level masking and row-level security to restrict data visibility based on user groups.';
+const O4 =
+	'Understand Unity Catalog ABAC policies to centrally control row-level filtering and column masking for sensitive data.';
+
+const U_MANAGED = 'https://docs.databricks.com/aws/en/tables/managed';
+const U_EXTERNAL = 'https://docs.databricks.com/aws/en/tables/external';
+const U_CONVERT = 'https://docs.databricks.com/aws/en/tables/convert-external-managed';
+const U_UNDROP = 'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table';
+const U_PRIV = 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/';
+const U_FILTERS = 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/';
+const U_ABAC = 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/';
+const U_POLICIES = 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies';
+
+export const m7: QuestionRound[] = [
+	{
+		id: 'A',
+		questions: [
+			{
+				id: 'm7-a1',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'Two days ago an engineer ran `DROP TABLE main.sales.orders` on a Unity Catalog **managed** table by mistake. The business needs the table and its data back, and nobody has a copy of the files.\n\nWhich action should the data engineer take?',
+				options: [
+					'Run `RESTORE TABLE main.sales.orders TO VERSION AS OF 0`, because the Delta log keeps the table history',
+					'Run `UNDROP TABLE main.sales.orders`, which recovers a dropped managed table within the retention window',
+					'Run `CREATE TABLE main.sales.orders LOCATION` pointing at the old storage path to re-register the files',
+					'Query `main.sales.orders VERSION AS OF 0` to read the data and rebuild the table from the result',
+				],
+				answer: 1,
+				explanation:
+					'Dropping a managed table removes its metadata and, eventually, its data, but Unity Catalog keeps dropped managed tables recoverable with UNDROP for a retention window (7 days by default). RESTORE and time travel need the table to exist. Re-registering with LOCATION is the pattern for external tables, and the managed storage path is not something you point to yourself.',
+				trap: 'Managed DROP is not instantly permanent. UNDROP is the answer inside the retention window; RESTORE only works on a table that still exists.',
+				docs: [U_UNDROP, U_MANAGED],
+			},
+			{
+				id: 'm7-a2',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'A legacy tool outside Databricks must read the Delta files of `main.sales.orders` from a fixed path in the team\'s own bucket. The table is currently a Unity Catalog managed table. The team wants the data to stay registered in Unity Catalog and wants to keep every row.\n\nWhich approach is supported?',
+				options: [
+					'Run `ALTER TABLE main.sales.orders SET EXTERNAL` so the existing table keeps its data but changes type in place',
+					'Run `ALTER TABLE main.sales.orders UNSET MANAGED`, which converts any managed table to external',
+					'Set the table property `type = EXTERNAL` with `ALTER TABLE ... SET TBLPROPERTIES` and refresh the metadata',
+					'Create a new external table in an external location with `CREATE TABLE ... LOCATION ... AS SELECT` from the managed table, then repoint the consumers',
+				],
+				answer: 3,
+				explanation:
+					'There is no in-place conversion from managed to external. The supported conversion is external to managed with SET MANAGED. To end up with an external table you create it in an external location and copy the data with CTAS. UNSET MANAGED is only the rollback of a previous SET MANAGED within 14 days, and there is no SET EXTERNAL command or table property that changes the type.',
+				trap: 'Only external to managed can be converted. UNSET MANAGED is a rollback, not a managed to external conversion.',
+				docs: [U_CONVERT, U_EXTERNAL],
+			},
+			{
+				id: 'm7-a3',
+				objective: O2,
+				kind: 'code',
+				stem: 'The `analysts` group (account-level) tries to run `SELECT * FROM main.sales.orders` and receives a permission error saying the schema cannot be accessed. An admin checks the existing privileges.\n\nWhich grant is missing?',
+				code: {
+					lang: 'sql',
+					src: `SHOW GRANTS ON CATALOG main;
+-- analysts | USE CATALOG
+
+SHOW GRANTS ON SCHEMA main.sales;
+-- (no grants for analysts)
+
+SHOW GRANTS ON TABLE main.sales.orders;
+-- analysts | SELECT`,
+				},
+				options: [
+					'`GRANT USE SCHEMA ON SCHEMA main.sales TO analysts`',
+					'`GRANT MANAGE ON TABLE main.sales.orders TO analysts`',
+					'`GRANT BROWSE ON CATALOG main TO analysts`',
+					'`GRANT ALL PRIVILEGES ON TABLE main.sales.orders TO analysts`',
+				],
+				answer: 0,
+				explanation:
+					'Reading a table needs USE CATALOG on the catalog, USE SCHEMA on the schema and SELECT on the table. The group already has the first and the last, so USE SCHEMA is what is missing. MANAGE lets you grant and revoke but does not add the missing USE privilege. BROWSE only exposes metadata. ALL PRIVILEGES on the table does not include USE SCHEMA, which belongs to the schema.',
+				trap: 'A SELECT grant alone is never enough. Check the three levels: USE CATALOG, USE SCHEMA, SELECT.',
+				docs: [U_PRIV],
+			},
+			{
+				id: 'm7-a4',
+				objective: O2,
+				kind: 'scenario',
+				stem: 'A nightly Lakeflow Job runs as a service principal and must read every table in `main.sales`, including tables created later. Security requires least privilege: no write access and no ability to manage permissions. The principal currently has no privileges.\n\nWhich set of grants meets these requirements?',
+				options: [
+					'`ALL PRIVILEGES` on the catalog `main` to the service principal',
+					'`SELECT` on each existing table in `main.sales` and a new `GRANT` after each table is created',
+					'`USE CATALOG` on `main`, `USE SCHEMA` on `main.sales` and `SELECT` on the schema `main.sales`, all to the service principal',
+					'`MANAGE` on the schema `main.sales`, because the owner of the data can read it',
+				],
+				answer: 2,
+				explanation:
+					'Privileges inherit downward, so SELECT granted on the schema covers current and future tables, while USE CATALOG and USE SCHEMA complete the path. That is read-only and does not give MODIFY or MANAGE. ALL PRIVILEGES on the catalog grants far more than reading. Per-table grants break for new tables. MANAGE controls permissions but does not by itself give permission to read data.',
+				trap: 'Grant at the level where inheritance fits the need, and remember MANAGE is not a read privilege.',
+				docs: [U_PRIV],
+			},
+			{
+				id: 'm7-a5',
+				objective: O3,
+				kind: 'scenario',
+				stem: 'The `main.hr.employees` table has a `salary` column. Members of the `hr_admins` account group must see real salaries; everyone else with access to the table must see `NULL` in that column. The rule must apply whenever anyone queries the table, from notebooks or SQL warehouses.\n\nWhich solution should the data engineer implement?',
+				options: [
+					'Run `DENY SELECT (salary) ON TABLE main.hr.employees TO everyone`',
+					'Create a function that returns `salary` for `is_account_group_member(\'hr_admins\')` and NULL otherwise, then attach it with `ALTER TABLE ... ALTER COLUMN salary SET MASK`',
+					'Run `REVOKE SELECT ON TABLE main.hr.employees` from the other groups so they cannot see the column',
+					'Add a row filter on `salary` so rows with salary values are removed for non-admins',
+				],
+				answer: 1,
+				explanation:
+					'A column mask is a SQL function attached to the column that returns either the real value or a masked value depending on who queries, and it applies to every access path to the table. Unity Catalog has no column-level DENY. Revoking SELECT removes all access to the table, not just one column. A row filter removes rows and cannot return NULL for a single column.',
+				trap: '“DENY on the column” does not exist in Unity Catalog. Column visibility by group is a column mask.',
+				docs: [U_FILTERS],
+			},
+			{
+				id: 'm7-a6',
+				objective: O3,
+				kind: 'code',
+				stem: 'A row filter is attached to `main.sales.orders`, which holds 100 rows with `region = \'US\'` and 60 rows with `region = \'EU\'`. A user who belongs to the account group `analysts` and does **not** belong to `admin` then runs `SELECT count(*) FROM main.sales.orders`.\n\nWhat does the query return?',
+				code: {
+					lang: 'sql',
+					src: `CREATE FUNCTION main.gov.us_filter(region STRING)
+RETURN IF(is_account_group_member('admin'), true, region = 'US');
+
+ALTER TABLE main.sales.orders
+SET ROW FILTER main.gov.us_filter ON (region);`,
+				},
+				options: [
+					'100, because only the rows with region US are visible to users outside the admin group',
+					'160, because count(*) ignores row filters',
+					'60, because the filter hides the region the user is not part of',
+					'An error, because filters are evaluated only for SELECT of specific columns',
+				],
+				answer: 0,
+				explanation:
+					'The filter function is evaluated for every query on the table. For a user outside `admin` it returns `region = \'US\'`, so only the 100 US rows are visible, and aggregates such as count(*) run on the filtered rows. Admin members would see all 160. Filters do not depend on which columns are selected.',
+				trap: 'A row filter shapes the data before any aggregate. Users never see a count of rows they cannot see.',
+				docs: [U_FILTERS],
+			},
+			{
+				id: 'm7-a7',
+				objective: O4,
+				kind: 'scenario',
+				stem: 'A company has 300 tables in the catalog `prod`. Columns holding national IDs carry the governed tag `pii = national_id`, and new tables with the same tag appear every week. The security team wants national IDs masked for the `contractors` group in all current and future tables, without editing each table.\n\nWhich solution fits?',
+				options: [
+					'Run `ALTER TABLE ... ALTER COLUMN ... SET MASK` on each tagged column, and repeat it for every new table',
+					'Create a view per table that masks the column and grant `contractors` access only to the views',
+					'Add a row filter at the catalog level so contractors cannot read rows with national IDs',
+					'Create an ABAC column mask policy on the catalog `prod` that matches columns with `has_tag_value(\'pii\', \'national_id\')` and applies to `contractors`',
+				],
+				answer: 3,
+				explanation:
+					'ABAC policies are defined once on a catalog, schema or table and apply to every table in that scope whose columns match the governed tag, including tables created later. Per-table masks and per-table views need manual work for each of the 300 tables and for each new one. A row filter removes rows, not column values, and filters are not set at catalog level without a policy.',
+				trap: 'When the scenario stresses many tables and future tables with a shared tag, the answer is an ABAC policy, not per-table masks.',
+				docs: [U_ABAC, U_POLICIES],
+			},
+		],
+	},
+	{
+		id: 'B',
+		questions: [
+			{
+				id: 'm7-b1',
+				objective: O1,
+				kind: 'scenario',
+				stem: 'An engineer dropped the Unity Catalog **external** table `main.raw.clicks`, whose data sits in `s3://acme-lake/raw/clicks` inside an external location. The team needs the table back, with the same files and no data movement.\n\nWhich statement is correct?',
+				options: [
+					'The files were deleted with the table, so the data must be restored from a Delta time travel version',
+					'The table can be recovered only with `UNDROP`, because dropping an external table removes its data after the retention window',
+					'The files remain in storage, so the table can be re-registered with `CREATE TABLE main.raw.clicks LOCATION \'s3://acme-lake/raw/clicks\'`',
+					'The table cannot be re-created until a metastore admin recreates the external location',
+				],
+				answer: 2,
+				explanation:
+					'Dropping an external table removes only its metadata. The files stay at the location, so creating a table over the same LOCATION registers them again with no copy. Time travel needs an existing table. Data deletion after a retention window is a managed-table behavior. The external location is not affected by dropping a table.',
+				trap: 'External DROP removes metadata only; managed DROP removes data too.',
+				docs: [U_EXTERNAL],
+			},
+			{
+				id: 'm7-b2',
+				objective: O1,
+				kind: 'concept',
+				stem: 'A team ran `ALTER TABLE main.sales.orders_ext SET MANAGED` to convert an external Delta table to a managed table. Ten days later a downstream consumer turns out to depend on the original storage path.\n\nWhich option is valid?',
+				options: [
+					'Run `ALTER TABLE main.sales.orders_ext UNSET MANAGED`, which is allowed within 14 days of the conversion',
+					'Run `ALTER TABLE main.sales.orders_ext SET EXTERNAL LOCATION` pointing at the old path',
+					'Run `RESTORE TABLE` to the version before the conversion',
+					'Nothing can be done, because conversions to managed are permanent',
+				],
+				answer: 0,
+				explanation:
+					'After SET MANAGED, Databricks keeps the conversion reversible for 14 days and UNSET MANAGED returns the table to external. The ten days fall inside that window. RESTORE rewinds table data, not the table type, and there is no SET EXTERNAL LOCATION command for this.',
+				trap: 'UNSET MANAGED is the 14-day rollback of SET MANAGED.',
+				docs: [U_CONVERT],
+			},
+			{
+				id: 'm7-b3',
+				objective: O2,
+				kind: 'scenario',
+				stem: 'A data steward must be able to grant and revoke privileges on all tables in `main.finance` for other teams, and to transfer ownership when people leave. Policy says the steward must **not** be able to read the data.\n\nWhich privilege should be granted to the steward on the schema?',
+				options: [
+					'`ALL PRIVILEGES`, since it includes every privilege including managing permissions',
+					'`MANAGE`, which allows administering privileges and ownership without granting data access by itself',
+					'`SELECT` with permission to re-grant it to other principals',
+					'`BROWSE`, which lets the steward see metadata and assign access to others',
+				],
+				answer: 1,
+				explanation:
+					'MANAGE lets a principal grant and revoke privileges, transfer ownership and drop the object, but it does not grant read access to the data. ALL PRIVILEGES does include data privileges such as SELECT and, in addition, does not include MANAGE. BROWSE only exposes metadata and cannot grant anything. Granting SELECT would let the steward read the data.',
+				trap: 'MANAGE administers access; it does not read data. ALL PRIVILEGES does not even include MANAGE.',
+				docs: [U_PRIV],
+			},
+			{
+				id: 'm7-b4',
+				objective: O2,
+				kind: 'code',
+				stem: 'An admin runs the following statements as the table owner. Afterwards, a member of the account group `contractors` runs `SELECT * FROM main.sales.orders`. The group also has `USE SCHEMA` on `main.sales`.\n\nWhat happens?',
+				code: {
+					lang: 'sql',
+					src: `GRANT USE CATALOG ON CATALOG main TO contractors;
+GRANT SELECT ON CATALOG main TO contractors;
+
+REVOKE SELECT ON TABLE main.sales.orders FROM contractors;`,
+				},
+				options: [
+					'The query fails, because the REVOKE on the table overrides any grant above it',
+					'The query fails, because REVOKE at a lower level also removes the inherited grant on the catalog',
+					'The query fails, because the REVOKE acts as a DENY on that table for the group',
+					'The query succeeds, because SELECT on the catalog is still inherited by every table below it',
+				],
+				answer: 3,
+				explanation:
+					'Privileges inherit downward. REVOKE removes only the privilege that was granted at that exact object, and the table had no direct grant. The SELECT granted on the catalog still applies. Unity Catalog has no DENY that a revoke could imitate. To remove access you must revoke at the level where the privilege was granted, or grant at a narrower level in the first place.',
+				trap: 'REVOKE is not DENY. It removes only the grant made at that level.',
+				docs: [U_PRIV],
+			},
+			{
+				id: 'm7-b5',
+				objective: O3,
+				kind: 'scenario',
+				stem: 'A masking function uses `is_member(\'pii_readers\')`. The metastore is shared by three workspaces, and `pii_readers` is defined as an account-level group managed in the account console. Users report inconsistent masking depending on the workspace they use.\n\nWhich change aligns with the recommended approach for Unity Catalog?',
+				options: [
+					'Create a workspace-local group named `pii_readers` in each workspace and keep using `is_member`',
+					'Rewrite the function to use `is_account_group_member(\'pii_readers\')`, which checks membership of account-level groups',
+					'Replace the mask with `DENY SELECT` on the column for non-members',
+					'Move the masked table to a different catalog so it is only visible in one workspace',
+				],
+				answer: 1,
+				explanation:
+					'`is_account_group_member()` evaluates membership in account-level groups and is the recommended function for Unity Catalog policies, so results are the same in every workspace attached to the metastore. `is_member()` evaluates workspace-level groups, which is the legacy approach and gives different answers where the group is not defined the same way. DENY on a column does not exist, and moving the table does not fix the rule.',
+				trap: 'In Unity Catalog masks and filters, use is_account_group_member, not is_member.',
+				docs: [U_FILTERS],
+			},
+			{
+				id: 'm7-b6',
+				objective: O4,
+				kind: 'code',
+				stem: 'The following policy was created by a governance engineer. A user in `us_analysts` (not in `admins`) queries a table created in `prod.customers` **next month** that has a column with the governed tag `pii` set to the value `email`.\n\nWhat will the user see in that column?',
+				code: {
+					lang: 'sql',
+					src: `CREATE POLICY mask_email
+ON SCHEMA prod.customers
+COLUMN MASK main.gov.mask_all
+TO \`us_analysts\` EXCEPT \`admins\`
+FOR TABLES
+MATCH COLUMNS has_tag_value('pii', 'email') AS e
+ON COLUMN e;`,
+				},
+				options: [
+					'The real values, because the policy only covered the tables that existed when it was created',
+					'The real values, because ABAC policies apply only to tables that also have a table-level mask',
+					'Masked values, because the policy covers matching columns in current and future tables of the schema',
+					'An error, because a table-level `SET MASK` must exist before the policy can apply',
+				],
+				answer: 2,
+				explanation:
+					'An ABAC policy is evaluated against the scope it is attached to, here the schema `prod.customers`, and applies to any table whose column matches the tag condition, including tables created afterwards. Principals in `us_analysts` get the mask; `admins` are excluded. The policy does not need table-level masks (and a conflicting per-table mask with a different function would actually cause an access error).',
+				trap: 'The tag is the hook. Any column carrying it in scope is covered, today or in the future.',
+				docs: [U_POLICIES, U_ABAC],
+			},
+			{
+				id: 'm7-b7',
+				objective: O4,
+				kind: 'scenario',
+				stem: 'A data engineer owns the table `prod.customers.accounts`, but is not owner of the schema `prod.customers`. She tries `CREATE POLICY` on the schema and is denied. The mask function `main.gov.mask_all` already exists, and she also owns it.\n\nWhat is required for her to create the schema-level policy?',
+				options: [
+					'`MANAGE` on the schema `prod.customers` (or ownership of it), plus `EXECUTE` on the function used by the policy',
+					'`DENY` privileges on the schema, because policies are created by denying access to principals',
+					'`SELECT` on every table in the schema, so she can verify the policy result',
+					'Metastore admin rights, as policies can only be created at metastore level',
+				],
+				answer: 0,
+				explanation:
+					'To create a policy you need MANAGE (or ownership) on the securable where the policy is attached, here the schema, and EXECUTE on the UDF the policy uses. Owning one table in the schema is not enough for a schema-level policy. Unity Catalog does not use DENY privileges for this, and policies can be defined at catalog, schema or table level, not only at the metastore.',
+				trap: 'Policy creation is governed by MANAGE on the scope plus EXECUTE on the function, not by owning one table.',
+				docs: [U_POLICIES],
+			},
+		],
+	},
+];

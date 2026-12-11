@@ -1,0 +1,195 @@
+---
+cert: databricks-data-engineer-associate
+module: m1-platform
+title: Databricks Intelligence Platform
+minutes: 15
+updated: 2026-12-11
+---
+
+<Key title="In 60 seconds">
+- **Lakehouse:** your data stays in your cloud object storage, in open formats. **Delta Lake** adds warehouse capabilities on top and **Unity Catalog** adds a single layer of governance.
+- **Delta Lake** gives you ACID, history and **time travel** over Parquet files thanks to its transaction log (`_delta_log`). `RESTORE` rolls a table back to an earlier version.
+- **Unity Catalog** governs everything with a three-level namespace (`catalog.schema.object`), plus lineage and auditing. Files that are not tables go in **volumes**.
+- **Pick compute by workload:**
+  - Ad hoc SQL from many analysts → **serverless SQL warehouse**.
+  - Scheduled ETL → **jobs compute**.
+  - Interactive development → **serverless notebooks** or **all-purpose**.
+- **Cost:** classic bills DBUs + VMs while it is running, even when idle, until auto-termination kicks in. Serverless starts in seconds and you do not manage VMs.
+- **Serverless is not for everything:** no RDDs, init scripts, cluster libraries or Spark UI, and only a few Spark configs can be set.
+</Key>
+
+## 1. Architecture: two planes
+
+- **Control plane**, in the Databricks account: the web app, the Lakeflow Jobs scheduler and Unity Catalog metadata.
+- **Compute plane**, where Spark runs. **Serverless** runs in the Databricks account. **Classic** runs in your cloud account: those are VMs you can see in your subscription.
+- **Data** lives in your object storage (S3, ADLS, GCS), in open formats.
+
+<Trap title="Exam trap">
+If an option says Delta stores data "in a proprietary format inside Databricks", it is false. Delta is Parquet files plus a log, and they live in **your** storage.
+</Trap>
+
+## 2. Delta Lake: what the exam covers
+
+It is the default table format on Databricks. A Delta table has two parts: **Parquet** data files and a **transaction log** (`_delta_log/`) that records every commit in order.
+
+| Capability | How it shows up on the exam |
+|---|---|
+| ACID | If a job fails halfway, nobody sees half-written data |
+| Schema enforcement | Writes with columns or types that do not match are rejected, unless you enable schema evolution |
+| History and auditing | `DESCRIBE HISTORY` shows the operation, user and timestamp of each version |
+| Time travel | Read an earlier version or point in time with `VERSION AS OF` or `TIMESTAMP AS OF` |
+| Rollback | `RESTORE TABLE ... TO VERSION AS OF n` |
+
+<p class="code-label">SQL</p>
+
+```sql
+DESCRIBE HISTORY sales.orders;                        -- who, what and when
+
+SELECT * FROM sales.orders VERSION AS OF 12;          -- read a version
+SELECT * FROM sales.orders TIMESTAMP AS OF '2026-12-01';
+
+RESTORE TABLE sales.orders TO VERSION AS OF 12;       -- rollback: creates a new commit
+```
+
+<p class="code-label">Python</p>
+
+```python
+df_v12 = spark.read.option("versionAsOf", 12).table("sales.orders")
+spark.sql("RESTORE TABLE sales.orders TO VERSION AS OF 12")
+```
+
+<Trap title="Exam trap">
+`RESTORE` **does not delete history**: it adds a new commit with the state of the target version. It does not undo a single commit either. Everything written after that version is no longer in the table.
+</Trap>
+
+<Tip title="VACUUM and time travel">
+`VACUUM` removes files that the current version no longer uses and that are older than the retention period, 7 days by default (`delta.deletedFileRetentionDuration`). After a `VACUUM` you can no longer time travel to versions whose files were removed. On managed tables, **predictive optimization** runs `VACUUM` and `OPTIMIZE` for you (see module 6).
+</Tip>
+
+## 3. Unity Catalog: one layer of governance for AI and BI
+
+```text
+metastore (one per region)
+└── catalog              → USE CATALOG
+    └── schema           → USE SCHEMA
+        ├── table / view / materialized view / streaming table
+        ├── volume       → non-tabular files: /Volumes/<catalog>/<schema>/<volume>/...
+        ├── function
+        └── model
+```
+
+- Every object has a **three-level** name: `catalog.schema.table`.
+- Table and column **lineage** is captured automatically; you see it in Catalog Explorer.
+- **Auditing** lives in system tables (`system.access.audit`) and **costs** in `system.billing.usage`.
+- **Volumes** store PDFs, images or raw CSVs under Unity Catalog permissions, and you read them by `/Volumes/...` path. They replace mounts and the DBFS root, which are legacy patterns that Unity Catalog does not govern.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE VOLUME IF NOT EXISTS main.raw.landing;
+
+SELECT *
+FROM read_files('/Volumes/main/raw/landing/orders/', format => 'csv', header => true);
+```
+
+Official sample question 2 sums it up. If a scenario asks for reliable rollback, auditing and a single source of truth for AI and BI, the answer is **Delta Lake (ACID + time travel) governed by Unity Catalog**.
+
+## 4. Compute: choose by workload, cost and limitations
+
+### The types you need to tell apart
+
+| Compute | What it is | When to use it |
+|---|---|---|
+| **Serverless** (notebooks, jobs, pipelines) | Databricks manages the infrastructure; starts in seconds | The default, unless you need something serverless does not support |
+| **All-purpose** (classic) | Interactive, shared cluster that you start and stop | Development and exploration. **Not recommended** for production jobs |
+| **Jobs compute** (classic) | A cluster the job creates when it starts and terminates when it ends | Scheduled production ETL on classic |
+| **SQL warehouse** | Compute for SQL and BI: serverless, pro or classic | Dashboards, ad hoc SQL, BI tools |
+| **Single node** | Driver only, no workers | Small workloads, tests, single-node libraries |
+| **Instance pools** | Pre-created VMs so classic starts faster | Faster classic startup (serverless does not use them) |
+
+### SQL warehouses
+
+| Type | Startup | When |
+|---|---|---|
+| **Serverless** | ~2–6 s | Recommended, and the UI default |
+| **Pro** | ~4 min | Regions without serverless or with custom networking |
+| **Classic** | ~4 min | Entry-level performance |
+
+A SQL warehouse scales for concurrency by adding clusters (you set a minimum and a maximum) and stops itself with **auto stop**.
+
+### Access modes (classic compute with Unity Catalog)
+
+| Mode | Users | Languages | Use it for |
+|---|---|---|---|
+| **Standard** (formerly *shared*) | Many | Python, SQL, Scala | Sharing a cluster with isolation between users |
+| **Dedicated** (formerly *single user*) | One user or one group | Python, SQL, Scala, **R** | R, ML runtime, GPU, one person's work |
+
+With the mode set to **Auto**, Databricks picks Standard. It uses Dedicated if you choose an ML runtime, a GPU or a runtime older than 14.3. *No isolation shared* is a legacy mode that Unity Catalog does not govern.
+
+### Cost: what they ask
+
+- You pay **DBUs** (the Databricks unit of compute) for the time used. On **classic** you also pay your cloud provider for the VMs.
+- A classic cluster that is **on but idle keeps billing** until **auto-termination** fires, which you can set between 10 and 10,000 minutes.
+- **Jobs compute** lives only as long as the run. It does not pay for idle hours or share resources with interactive users.
+- **Serverless jobs** has two modes: *performance optimized*, the default for new jobs, and *standard*, cheaper but with more startup latency.
+- Usage is queried in `system.billing.usage`:
+
+```sql
+SELECT sku_name, SUM(usage_quantity) AS dbus
+FROM system.billing.usage
+WHERE usage_date >= current_date() - INTERVAL 7 DAYS
+GROUP BY sku_name
+ORDER BY dbus DESC;
+```
+
+### Serverless limitations (a common source of distractors)
+
+| Serverless does not support | Use instead |
+|---|---|
+| Spark RDD APIs (`sc.parallelize`, `rdd.map`) | DataFrames (Spark Connect) |
+| Cluster-scoped init scripts and libraries | **Environments** or `%pip install` in the notebook |
+| Compute policies, instance pools, Container Services | Classic compute |
+| Spark UI and Spark logs | **Query profile** |
+| Most Spark configs (memory, `spark.executor.*`) | Only a few: `spark.sql.shuffle.partitions` (default `auto`), `spark.sql.session.timeZone`, `spark.sql.ansi.enabled`, `spark.sql.files.maxPartitionBytes` |
+| `ProcessingTime` and `Continuous` streaming triggers | `trigger(availableNow=True)` |
+| R and Scala in notebooks | Classic compute |
+
+<Trap title="Exam trap">
+"Raise `spark.executor.memory` in the serverless notebook" is never the answer, because you do not control memory on serverless. If the scenario requires init scripts, RDDs, R or the Spark UI, the answer is **classic compute**.
+</Trap>
+
+### Decision table: if they ask for X, pick Y
+
+| Exam scenario | Answer |
+|---|---|
+| Many analysts running ad hoc SQL, fast startup, high concurrency, no overnight spend | **Serverless SQL warehouse** with autoscaling and auto stop |
+| Scheduled production ETL, isolated and cheap | **Jobs compute**: serverless jobs or a classic job cluster |
+| Interactive notebook development without managing clusters | **Serverless notebooks** |
+| A data scientist who needs R, the ML runtime and a GPU | **Dedicated** access mode |
+| A team sharing one interactive cluster with isolation | **Standard** access mode |
+| A small test with pandas or scikit-learn | **Single node** |
+| The notebook uses init scripts or RDDs, or you need the Spark UI | **Classic compute** |
+| Faster startup for classic clusters | **Instance pools** |
+
+<HandsOn id="dea-m1" title="Hands-on minimum" note="Tasks under 30 min in Databricks Free Edition (its default catalog is workspace). Tick them off as you go.">
+- Create `workspace.default.orders_lab`, run two `INSERT`s and one `DELETE`, check `DESCRIBE HISTORY` and roll back with `RESTORE TABLE ... TO VERSION AS OF 1`. Notice that the restore shows up as a new version.
+- Create a volume, upload a CSV from the UI and read it with `read_files('/Volumes/...')`.
+- Run the same query in a serverless notebook and on a SQL warehouse. Compare startup time and open the query profile.
+- Run a `CREATE TABLE ... AS SELECT` from another table and check the lineage tab in Catalog Explorer.
+- In a serverless notebook, try `spark.conf.set("spark.executor.memory", "8g")` and confirm it is not allowed.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Syntax or fact |
+|---|---|
+| Table history | `DESCRIBE HISTORY t` |
+| Read an earlier version | `SELECT * FROM t VERSION AS OF n` / `TIMESTAMP AS OF '2026-12-01'` |
+| Roll back | `RESTORE TABLE t TO VERSION AS OF n` (creates a new commit) |
+| Retention of removed files | 7 days by default (`delta.deletedFileRetentionDuration`) |
+| An object's full name | `catalog.schema.object` |
+| A volume path | `/Volumes/<catalog>/<schema>/<volume>/<path>` |
+| Costs | `system.billing.usage` |
+| Auditing | `system.access.audit` |
+| SQL warehouse startup | serverless ~2–6 s; pro and classic ~4 min |
+| Classic auto-termination | between 10 and 10,000 min |

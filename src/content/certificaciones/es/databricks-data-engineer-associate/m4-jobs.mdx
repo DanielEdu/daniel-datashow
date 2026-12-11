@@ -1,0 +1,210 @@
+---
+cert: databricks-data-engineer-associate
+module: m4-jobs
+title: Working with Lakeflow Jobs
+minutes: 20
+updated: 2026-12-11
+---
+
+<Key>
+- **Un job es un DAG de tareas.** Cada tarea tiene `depends_on` y una condición **Run if**. El default es **All succeeded**.
+- **Run if** decide si una tarea corre. Si no se cumple, con **All succeeded**, **At least one succeeded** o **None failed** la tarea queda **Upstream failed**; con **At least one failed** o **All failed** queda **Excluded**. **All done** siempre corre.
+- **Control de flujo:** reintentos por tarea (`max_retries`), **If/else condition** para ramificar y **For each** para iterar sobre un arreglo.
+- **Pasar datos entre tareas:** task values (`dbutils.jobs.taskValues.set`) y referencias dinámicas como `{{tasks.ingest.values.rows}}`. Los parámetros del job se leen con `{{job.parameters.name}}`.
+- **Triggers:** scheduled (cron), **file arrival**, **table update**, continuous y manual. Los dos de datos reaccionan a un evento y evitan correr en vacío.
+- **Timeout detiene la tarea** (queda **Timed Out**). El **warning de duración** solo avisa.
+- **Repair run** re-ejecuta solo las tareas que fallaron y sus dependientes, no todo el job.
+</Key>
+
+## 1. Control de flujo: retries, If/else, For each y Run if
+
+### Reintentos
+
+- Se configuran **por tarea** (Retries → Add). En la API: `max_retries` (default 0; `-1` es infinito), `min_retry_interval_millis` y `retry_on_timeout` (default `false`).
+- Si defines **Timeout** y **Retries**, el timeout aplica a **cada intento**, no al total.
+- Sirven para fallas transitorias (una API que responde 503, un cluster que tarda). No arreglan un bug del código.
+
+### Run if: cuándo corre una tarea
+
+| Run if (API) | Corre cuando… | Si no se cumple |
+|---|---|---|
+| **All succeeded** (`ALL_SUCCESS`, default) | todas las dependencias tuvieron éxito | **Upstream failed** |
+| **At least one succeeded** (`AT_LEAST_ONE_SUCCESS`) | al menos una tuvo éxito | **Upstream failed** |
+| **None failed** (`NONE_FAILED`) | ninguna falló y al menos una corrió | **Upstream failed** |
+| **All done** (`ALL_DONE`) | todas terminaron, sin importar el resultado | no aplica (siempre corre) |
+| **At least one failed** (`AT_LEAST_ONE_FAILED`) | al menos una falló | **Excluded** |
+| **All failed** (`ALL_FAILED`) | todas fallaron | **Excluded** |
+
+- Una tarea **Excluded** se cuenta como exitosa para sus dependientes. Si todas las dependencias de una tarea están Excluded, ella también queda Excluded, y eso se propaga por la cadena.
+- Una tarea **Upstream failed** se cuenta como fallida. Por eso una tarea de alerta con **At least one failed** sí corre aunque su dependencia directa haya quedado Upstream failed.
+
+<Trap>
+**All done** es la respuesta para "limpieza o notificación que debe correr siempre". **At least one failed** sirve para alertar solo si algo falló. Si todo sale bien esa tarea queda **Excluded**, no Failed.
+</Trap>
+
+### If/else condition
+
+- Evalúa una expresión con `==`, `!=`, `>`, `>=`, `<`, `<=`. Los operadores `==` y `!=` comparan strings. Los relacionales comparan números.
+- Los operandos pueden ser `{{job.parameters.<name>}}`, parámetros de tarea o `{{tasks.<task>.values.<key>}}`.
+- Tiene dos ramas: las tareas dependientes se enlazan al resultado `true` o `false` (en la UI aparecen como `<task> (true)` y `<task> (false)`).
+
+### For each
+
+- **Inputs** es un arreglo JSON o una referencia dinámica. La tarea anidada recibe cada elemento como `{{input}}` (o `{{input.<key>}}` si son objetos).
+- **Concurrency** vale 1 por defecto, así que las iteraciones corren **una tras otra**. Súbela para correrlas en paralelo.
+- No se pueden reparar iteraciones individuales.
+
+<p class="code-label">YAML</p>
+
+```yaml
+tasks:
+  - task_key: check_rows
+    condition_task:
+      op: GREATER_THAN
+      left: "{{tasks.ingest.values.row_count}}"
+      right: "0"
+  - task_key: transform
+    depends_on:
+      - task_key: check_rows
+        outcome: "true"
+    notebook_task:
+      notebook_path: ../src/transform
+  - task_key: per_region
+    depends_on:
+      - task_key: transform
+    for_each_task:
+      inputs: '["emea", "apac", "latam"]'
+      concurrency: 3
+      task:
+        task_key: per_region_iter
+        notebook_task:
+          notebook_path: ../src/load_region
+          base_parameters:
+            region: "{{input}}"
+```
+
+## 2. Tareas comunes, DAG y paso de valores
+
+| Tarea | Para qué sirve | Detalle que cae en el examen |
+|---|---|---|
+| **Notebook** | Código Python, SQL o Scala en un notebook | Recibe parámetros como widgets |
+| **SQL** | Una query, un archivo o una alerta en un SQL warehouse | Elige el warehouse; no usa cluster |
+| **Dashboard** | Refresca un dashboard AI/BI y envía un snapshot a los suscriptores | Va después de la tarea que actualiza los datos |
+| **Pipeline** | Lanza un update de un pipeline (Lakeflow Spark Declarative Pipelines, antes DLT) | Es una tarea del job; el pipeline se define aparte |
+| **If/else condition** y **For each** | Ramificar e iterar | El If/else no necesita cluster |
+
+Los jobs también soportan Python script, Python wheel, dbt, Run Job, JAR y Spark Submit. La orquestación completa (ingesta → transformación → dashboard) se arma con **dependencias**: Databricks corre en paralelo todo lo que no depende entre sí.
+
+### Task values, referencias dinámicas y parámetros
+
+<p class="code-label">Python</p>
+
+```python
+# Tarea "ingest" (notebook Python)
+dbutils.jobs.taskValues.set(key="row_count", value=1250)
+
+# Otra tarea, por código (debugValue solo se usa al correr el notebook a mano)
+n = dbutils.jobs.taskValues.get(taskKey="ingest", key="row_count", debugValue=0)
+```
+
+- `taskValues.set` solo está disponible en notebooks Python y el valor debe ser JSON de hasta 48 KiB.
+- La doc recomienda leerlo con la **referencia dinámica** `{{tasks.ingest.values.row_count}}` en parámetros de tareas y condiciones.
+- Otras referencias útiles: `{{job.id}}`, `{{job.run_id}}`, `{{job.parameters.<name>}}`, `{{job.trigger.type}}`, `{{task.name}}`, `{{tasks.<task>.result_state}}`. Las antiguas `{{job_id}}` y `{{run_id}}` están deprecadas.
+- **Job parameters** valen para todas las tareas del job y se pueden sobrescribir en cada run.
+
+<Trap>
+Los task values van **entre tareas del mismo run**. No sirven para pasar datos a otro job ni a un run futuro: para eso usa una tabla.
+</Trap>
+
+## 3. Triggers, concurrencia, timeouts y repair
+
+| Trigger | Se dispara cuando… | Notas de examen |
+|---|---|---|
+| **Scheduled** | pasa el cron (Quartz) o el intervalo | Lo usas cuando la hora importa más que los datos |
+| **File arrival** | llegan archivos a una external location o a un volume de UC | Chequea más o menos cada minuto; sin wildcards |
+| **Table update** | se actualizan tablas de UC | **All tables are updated** o **Any table is updated**; hasta 25 tablas |
+| **Continuous** | siempre: mantiene un run activo y lo reinicia al terminar | Para streaming 24/7 |
+| **Manual** (None) | lo lanzas tú o la API | |
+
+- **File arrival, opciones avanzadas** (mínimo 60 s): **Minimum time between triggers in seconds** limita la frecuencia (como máximo un run por intervalo) y **Wait after last change in seconds** espera a que termine una ráfaga de archivos antes de arrancar (cada archivo nuevo reinicia el reloj). Esta es la solución para lotes que llegan archivo por archivo.
+- **Table update:** el usuario o service principal del job necesita `SELECT` en las tablas más `USE CATALOG` y `USE SCHEMA`. Con más de 10 tablas hacen falta file events.
+- **Max concurrent runs:** default 1. Con **queueing** activado (default en jobs creados desde la UI), un run que llega mientras otro corre espera en cola (hasta 48 horas) en vez de saltarse.
+
+<p class="code-label">YAML</p>
+
+```yaml
+resources:
+  jobs:
+    orders_job:
+      name: orders_job
+      max_concurrent_runs: 1
+      trigger:
+        file_arrival:
+          url: /Volumes/main/raw/landing/orders/
+          min_time_between_triggers_seconds: 900
+          wait_after_last_change_seconds: 60
+      tasks:
+        - task_key: ingest
+          timeout_seconds: 3600
+          max_retries: 2
+          notebook_task:
+            notebook_path: ../src/ingest
+```
+
+### Timeout vs warning de duración
+
+| Configuración | Qué hace | Estado o evento |
+|---|---|---|
+| **Timeout** (`timeout_seconds`) | **Detiene** la tarea o el job al vencer | Run en **Timed Out** |
+| **Metric thresholds → Run duration → Warning** | Solo **notifica**, el run sigue | `on_duration_warning_threshold_exceeded` |
+
+<Trap>
+Si el escenario dice "avisar pero no cortar", la respuesta es el **warning de duración**. Si dice "no puede pasar de X horas", es el **timeout**. Un run que terminó en **Timed Out** se arregla subiendo el timeout o la duración esperada, o investigando por qué tarda más.
+</Trap>
+
+### Repair run
+
+En **Job run details** el botón **Repair run** re-ejecuta las tareas que no tuvieron éxito **y sus dependientes**. Las que ya salieron bien no se repiten. Puedes pasar parámetros nuevos, que sobrescriben los anteriores.
+
+## 4. Tiempo vs datos: cómo decidir
+
+| Si te piden… | Eliges |
+|---|---|
+| Correr a una hora fija por SLA de negocio (reporte a las 6 am) | **Scheduled** con cron |
+| Procesar cuando llegan archivos a un volume o external location, sin polling | **File arrival** |
+| Archivos que llegan en ráfagas y quieres un solo run por lote | **File arrival** + **Wait after last change** |
+| Limitar a un run cada X minutos aunque lleguen muchos archivos | **File arrival** + **Minimum time between triggers** |
+| Correr cuando otro equipo actualiza una tabla de UC | **Table update** |
+| Esperar a que se actualicen dos tablas antes de correr | **Table update** con **All tables are updated** |
+| Reaccionar a cualquiera de varias tablas | **Table update** con **Any table is updated** |
+| Streaming 24/7 que se reinicie solo | **Continuous** |
+| Ejecución puntual o de prueba | **Manual** (Run now) |
+
+<Tip title="Por qué no un cron cada 5 minutos">
+Un cron frecuente corre aunque no haya datos nuevos (consume compute) y aun así puede esperar casi 5 minutos con datos listos. Un trigger por datos corre solo cuando hay algo que procesar y casi sin espera.
+</Tip>
+
+<HandsOn id="dea-m4" note="Tareas de menos de 30 min en Databricks Free Edition (ahí el catálogo por defecto es workspace). Márcalas cuando las hagas.">
+- Crea un job con tres tareas de notebook (`ingest` → `transform` → `report`). En `ingest` publica un task value con `dbutils.jobs.taskValues.set`.
+- Agrega una tarea **If/else condition** con `{{tasks.ingest.values.row_count}} > 0` y cuelga `transform` de la rama true. Corre con valor 0 y mira qué queda sin ejecutar.
+- Crea una tarea **For each** con inputs `["a","b","c"]` y concurrencia 1, luego 3. Compara los tiempos de las iteraciones.
+- Haz fallar una tarea a propósito y mira cómo la siguiente queda **Upstream failed**. Agrega una tarea de alerta con Run if **At least one failed** y otra de limpieza con **All done**. Corre con y sin la falla y fíjate cuándo la alerta queda **Excluded**. Después arregla el código y usa **Repair run**.
+- Configura un trigger **File arrival** sobre un volume, sube dos archivos y revisa el run. Si tu cuenta no lo permite, deja el **Scheduled** y anota qué cambiaría.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Usa |
+|---|---|
+| Limpieza que corra siempre | Run if **All done** |
+| Alerta solo si algo falló | Run if **At least one failed** (si no falló nada queda **Excluded**) |
+| Ramificar según un valor | **If/else condition** con `{{tasks.<t>.values.<k>}}` |
+| Iterar sobre una lista en paralelo | **For each**, `concurrency` > 1 (default 1) |
+| Reintentar fallas transitorias | `max_retries`, `min_retry_interval_millis` |
+| Cortar una tarea colgada | **Timeout** (`timeout_seconds`) |
+| Solo avisar que tarda | **Warning de duración** |
+| Reprocesar solo lo fallido | **Repair run** |
+| Evitar runs solapados | `max_concurrent_runs` = 1 + queueing |
+| Lotes de archivos en un solo run | File arrival + **Wait after last change** |
+| Dos tablas listas antes de correr | Table update + **All tables are updated** |
+| Streaming siempre encendido | **Continuous** |
