@@ -18,4 +18,16 @@ const blog = defineCollection({
 		}),
 });
 
-export const collections = { blog };
+// Teoría de los módulos de certificación: src/content/certificaciones/<lang>/<cert>/<modulo>.mdx
+const certificaciones = defineCollection({
+	loader: glob({ base: './src/content/certificaciones', pattern: '**/*.{md,mdx}' }),
+	schema: z.object({
+		cert: z.string(),
+		module: z.string(), // slug de la sección, p. ej. 'm1-platform'
+		title: z.string(),
+		minutes: z.number(),
+		updated: z.coerce.date(),
+	}),
+});
+
+export const collections = { blog, certificaciones };

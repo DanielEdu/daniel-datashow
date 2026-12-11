@@ -1,0 +1,19 @@
+---
+import { getCollection } from 'astro:content';
+import CertModulePage from '../../../../components/cert/CertModulePage.astro';
+
+// Usa la teoría en inglés si existe; si no, la de español con un aviso.
+export async function getStaticPaths() {
+	const all = await getCollection('certificaciones');
+	const key = (e: (typeof all)[number]) => `${e.data.cert}/${e.data.module}`;
+	const en = new Map(all.filter((e) => e.id.startsWith('en/')).map((e) => [key(e), e]));
+	const es = all.filter((e) => e.id.startsWith('es/'));
+	return es.map((e) => ({
+		params: { cert: e.data.cert, module: e.data.module },
+		props: { entry: en.get(key(e)) ?? e, fallback: !en.has(key(e)) },
+	}));
+}
+const { entry, fallback } = Astro.props;
+---
+
+<CertModulePage lang="en" entry={entry} fallback={fallback} />

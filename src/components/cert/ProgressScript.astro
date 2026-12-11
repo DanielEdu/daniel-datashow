@@ -1,0 +1,26 @@
+---
+// Pinta el progreso guardado (mejor puntaje por módulo) en elementos [data-progress="<cert>:<module>"].
+---
+<script>
+	const paint = () => {
+		document.querySelectorAll<HTMLElement>('[data-progress]').forEach((el) => {
+			const base = `cert:${el.dataset.progress}:`;
+			let best = 0, total = 0;
+			for (let i = 0; i < localStorage.length; i++) {
+				const k = localStorage.key(i)!;
+				if (!k.startsWith(base)) continue;
+				try {
+					const s = JSON.parse(localStorage.getItem(k) || 'null');
+					if (s) { best += s.best; total += s.total; }
+				} catch {}
+			}
+			if (total) {
+				el.textContent = `${el.dataset.label ?? ''} ${best}/${total}`.trim();
+				el.hidden = false;
+				el.classList.toggle('good', best / total >= 0.8);
+			}
+		});
+	};
+	paint();
+	document.addEventListener('cert-progress', paint);
+</script>

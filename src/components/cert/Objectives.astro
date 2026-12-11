@@ -1,0 +1,10 @@
+---
+import { t } from './i18n';
+interface Props { lang: 'es' | 'en'; objectives: string[] }
+const { lang, objectives } = Astro.props;
+const s = t(lang);
+---
+<section class="c-objectives">
+	<p class="c-objectives-title">{s.objectives} <span>· {s.objectivesNote}</span></p>
+	<ol>{objectives.map((o) => <li lang="en">{o}</li>)}</ol>
+</section>

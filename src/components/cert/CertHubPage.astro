@@ -1,0 +1,56 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import CertLayout from './CertLayout.astro';
+import CertBar from './CertBar.astro';
+import ProgressScript from './ProgressScript.astro';
+import { CERTIFICACIONES } from '../../data/certificaciones';
+import { SITE_TITLE } from '../../consts';
+import { t, fmtDate } from './i18n';
+
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+const s = t(lang);
+const entries = await getCollection('certificaciones');
+const ready = (cert: string) =>
+	new Set(entries.filter((e) => e.data.cert === cert).map((e) => e.data.module)).size;
+---
+
+<CertLayout lang={lang} title={`${s.hubTitle} · ${SITE_TITLE}`} description={s.hubDesc}>
+	<div class="cert-wrap">
+		<CertBar lang={lang} crumbs={[{ label: s.section }]} />
+		<header class="cert-hero hub">
+			<span class="cert-eyebrow">{s.section}</span>
+			<h1>{s.hubTitle}</h1>
+			<p class="cert-lead">{s.hubLead}</p>
+		</header>
+
+		<div class="cert-cards">
+			{
+				CERTIFICACIONES.map((c) => (
+					<a class="cert-card" href={`/${lang}/certificaciones/${c.slug}`}>
+						<Image src={c.badge} alt={`Badge ${c.name}`} width={150} class="cert-card-badge" />
+						<div class="cert-card-body">
+							<p class="cert-card-vendor">
+								<img src="/images/certificaciones/icons/databricks.svg" alt="" width="16" height="16" /> {c.vendor} · {c.level}
+							</p>
+							<h2>{c.name.replace('Databricks Certified ', '')}</h2>
+							<p class="cert-card-tag">{c.tagline[lang]}</p>
+							<ul class="cert-card-stats">
+								<li>45 Q · 90 min</li>
+								<li>{c.sections.length} {s.modules.toLowerCase()}</li>
+								<li>{s.modulesReady(ready(c.slug), c.sections.length)}</li>
+							</ul>
+							<p class="cert-card-foot">
+								<span>{c.guideVersion} · {s.updated} {fmtDate(c.reviewed, lang)}</span>
+								<span class="cert-card-cta">{s.open} →</span>
+							</p>
+						</div>
+					</a>
+				))
+			}
+		</div>
+		<p class="cert-more">{s.more}</p>
+	</div>
+	<ProgressScript />
+</CertLayout>

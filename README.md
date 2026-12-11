@@ -90,3 +90,16 @@ El artículo de AI Search usa `scripts/blog/ai-search/` para el generador y las 
 ## Eventos
 
 El catálogo compartido vive en `src/data/eventos.ts` y aparece en el inicio y en `/es/eventos/` y `/en/eventos/`. Agregar allí webinars, meetups y otros eventos, con imagen, descripción localizada y fecha. `time` y `registrationUrl` son opcionales; la interfaz muestra información pendiente hasta confirmarlos. Las imágenes viven en `public/images/events/`; se conserva el PNG original y se sirve WebP. La lista de próximos eventos se calcula al compilar con la fecha de Lima: reconstruir el sitio después de cada evento para actualizarla.
+
+## Certificaciones
+
+Versión 1.0 · Creado y actualizado: 2026-12-11.
+
+Sección de preparación para certificaciones en `/es/certificaciones/` y `/en/certificaciones/`, con tema claro y oscuro propio. El plan está en `docs/PLAN-certificaciones.md` y las fuentes de cada asset en `docs/certificaciones-SOURCES.md`.
+
+- Catálogo de certificaciones (datos del examen, secciones, pesos, objetivos literales de la guía oficial): `src/data/certificaciones.ts`.
+- Teoría de cada módulo: `src/content/certificaciones/<lang>/<cert>/<modulo>.mdx`. Si un módulo no tiene versión en inglés, `/en` muestra la de español con un aviso.
+- Preguntas (siempre en inglés, dos rondas por módulo del tamaño que trae el examen para esa sección): `src/data/certificaciones/<cert>/<modulo>.ts`, registradas en `src/data/certificaciones/banks.ts`. Un módulo aparece como listo cuando tiene banco y teoría.
+- Componentes: `src/components/cert/`; estilos: `src/styles/cert.css`. El progreso de los tests se guarda en `localStorage` del navegador.
+
+Antes de publicar cambios, revisar que la guía oficial no haya cambiado de versión y verificar nombres y estados en docs.databricks.com.

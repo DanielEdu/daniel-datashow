@@ -1,0 +1,15 @@
+---
+import { getCollection } from 'astro:content';
+import CertModulePage from '../../../../components/cert/CertModulePage.astro';
+
+export async function getStaticPaths() {
+	const entries = await getCollection('certificaciones', (e) => e.id.startsWith('es/'));
+	return entries.map((entry) => ({
+		params: { cert: entry.data.cert, module: entry.data.module },
+		props: { entry, fallback: false },
+	}));
+}
+const { entry, fallback } = Astro.props;
+---
+
+<CertModulePage lang="es" entry={entry} fallback={fallback} />

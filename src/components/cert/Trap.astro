@@ -1,0 +1,9 @@
+---
+// Callout "Trampa de examen": el distractor típico y cómo reconocerlo.
+interface Props { title?: string }
+const { title = 'Trampa de examen' } = Astro.props;
+---
+<aside class="c-trap">
+	<p class="c-trap-title"><span aria-hidden="true">⚠</span> {title}</p>
+	<slot />
+</aside>

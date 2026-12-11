@@ -1,0 +1,145 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import CertLayout from './CertLayout.astro';
+import CertBar from './CertBar.astro';
+import Objectives from './Objectives.astro';
+import Quiz from './Quiz.astro';
+import ProgressScript from './ProgressScript.astro';
+import Key from './Key.astro';
+import Trap from './Trap.astro';
+import Tip from './Tip.astro';
+import HandsOn from './HandsOn.astro';
+import { getCert } from '../../data/certificaciones';
+import { BANKS } from '../../data/certificaciones/banks';
+import { SITE_TITLE } from '../../consts';
+import { t, fmtDate } from './i18n';
+
+interface Props {
+	lang: 'es' | 'en';
+	entry: CollectionEntry<'certificaciones'>;
+	fallback: boolean;
+}
+const { lang, entry, fallback } = Astro.props;
+const s = t(lang);
+const cert = getCert(entry.data.cert)!;
+const idx = cert.sections.findIndex((x) => x.slug === entry.data.module);
+const sec = cert.sections[idx];
+const rounds = BANKS[cert.slug]?.[sec.slug] ?? [];
+const { Content } = await render(entry);
+const base = `/${lang}/certificaciones/${cert.slug}`;
+const available = new Set(Object.keys(BANKS[cert.slug] ?? {}));
+const prev = cert.sections[idx - 1];
+const next = cert.sections[idx + 1];
+const shortName = cert.name.replace('Databricks Certified ', '');
+---
+
+<CertLayout
+	lang={lang}
+	title={`${s.module} ${sec.n}: ${sec.title} · ${shortName} · ${SITE_TITLE}`}
+	description={sec.short[lang]}
+>
+	<div class="cert-wrap">
+		<CertBar
+			lang={lang}
+			crumbs={[
+				{ label: s.section, href: `/${lang}/certificaciones` },
+				{ label: shortName, href: base },
+				{ label: `${s.module} ${sec.n}` },
+			]}
+		/>
+		<div class="cert-module-grid">
+			<aside class="cert-side">
+				<a class="cert-side-back" href={base}>← {s.backToIntro}</a>
+				<p class="cert-side-title">{s.modules}</p>
+				<ol class="cert-side-list">
+					{
+						cert.sections.map((x) => {
+							const ready = available.has(x.slug);
+							const inner = (
+								<>
+									<span class="n">{x.n}</span>
+									<span class="t">{x.title}</span>
+									<span class="w">{x.weight}%</span>
+								</>
+							);
+							return (
+								<li class:list={[{ current: x.slug === sec.slug, off: !ready }]}>
+									{ready ? <a href={`${base}/${x.slug}`}>{inner}</a> : <span title={s.soon}>{inner}</span>}
+								</li>
+							);
+						})
+					}
+				</ol>
+			</aside>
+
+			<article class="cert-article">
+				<header class="cert-mod-head">
+					<img class="cert-mod-icon" src={sec.icon} alt="" width="56" height="56" />
+					<div>
+						<p class="cert-eyebrow">
+							{s.module} {sec.n} · {sec.weight}% {s.weight} · {s.approxQ(sec.questions)} · {s.minutes(entry.data.minutes)}
+						</p>
+						<h1>{sec.title}</h1>
+						<p class="cert-lead">{sec.short[lang]}</p>
+						<p class="cert-mod-meta">
+							{s.updated} {fmtDate(entry.data.updated, lang)} · <a href={cert.guideUrl} target="_blank" rel="noreferrer">{s.guide} ({cert.guideVersion})</a>
+							<span class="cert-mod-progress" data-progress={`${cert.slug}:${sec.slug}`} data-label={s.best} hidden></span>
+						</p>
+					</div>
+				</header>
+
+				{fallback && <p class="cert-lang-notice">{s.langNotice}</p>}
+
+				<Objectives lang={lang} objectives={sec.objectives} />
+
+				<div class="cert-prose" lang={fallback ? 'es' : lang}>
+					<Content components={{ Key, Trap, Tip, HandsOn }} />
+				</div>
+
+				{
+					rounds.length > 0 && (
+						<section class="cert-test" id="test">
+							<h2>{s.testTitle}</h2>
+							<p class="cert-test-lead">{s.testLead(sec.questions)}</p>
+							{rounds.map((r) => (
+								<Quiz
+									lang={lang}
+									storageKey={`cert:${cert.slug}:${sec.slug}:${r.id}`}
+									title={`${s.round} ${r.id}`}
+									questions={r.questions}
+								/>
+							))}
+						</section>
+					)
+				}
+
+				<nav class="cert-pager">
+					{
+						prev ? (
+							available.has(prev.slug) ? (
+								<a href={`${base}/${prev.slug}`}>← {s.prev}: {prev.title}</a>
+							) : (
+								<span />
+							)
+						) : (
+							<a href={base}>← {s.backToIntro}</a>
+						)
+					}
+					{
+						next &&
+							(available.has(next.slug) ? (
+								<a class="next" href={`${base}/${next.slug}`}>
+									{s.next}: {next.title} →
+								</a>
+							) : (
+								<span class="next off">
+									{s.next}: {next.title} · {s.soon}
+								</span>
+							))
+					}
+				</nav>
+			</article>
+		</div>
+	</div>
+	<ProgressScript />
+</CertLayout>

@@ -1,0 +1,30 @@
+---
+// Checklist de práctica en Free Edition. Convierte cada <li> del slot en una casilla que se guarda en localStorage.
+interface Props { id: string; title?: string; note?: string }
+const { id, title = 'Hands-on mínimo', note } = Astro.props;
+---
+<section class="c-handson" data-handson={id}>
+	<p class="c-handson-title">{title}</p>
+	{note && <p class="c-handson-note">{note}</p>}
+	<slot />
+</section>
+<script>
+	document.querySelectorAll<HTMLElement>('[data-handson]').forEach((box) => {
+		const key = `cert-handson:${box.dataset.handson}`;
+		let state: boolean[] = [];
+		try { state = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+		box.querySelectorAll<HTMLLIElement>('li').forEach((li, i) => {
+			const cb = document.createElement('input');
+			cb.type = 'checkbox';
+			cb.checked = !!state[i];
+			cb.setAttribute('aria-label', li.textContent?.trim().slice(0, 80) || `task ${i + 1}`);
+			li.classList.toggle('done', cb.checked);
+			cb.addEventListener('change', () => {
+				state[i] = cb.checked;
+				li.classList.toggle('done', cb.checked);
+				try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+			});
+			li.prepend(cb);
+		});
+	});
+</script>

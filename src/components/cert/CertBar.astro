@@ -1,0 +1,49 @@
+---
+// Barra superior de la sección: migas de pan + interruptor de tema.
+import { t } from './i18n';
+
+interface Props {
+	lang: 'es' | 'en';
+	crumbs: { label: string; href?: string }[];
+}
+const { lang, crumbs } = Astro.props;
+const s = t(lang);
+---
+
+<div class="cert-bar">
+	<nav class="cert-crumbs" aria-label="Breadcrumb">
+		{
+			crumbs.map((c, i) => (
+				<>
+					{i > 0 && <span class="sep" aria-hidden="true">/</span>}
+					{c.href ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
+				</>
+			))
+		}
+	</nav>
+	<button class="theme-toggle" type="button" aria-label={s.theme} title={s.theme} data-theme-toggle>
+		<svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"
+			><circle cx="12" cy="12" r="4.2" fill="currentColor"></circle><g stroke="currentColor" stroke-width="2" stroke-linecap="round"
+				><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"
+				></path></g
+			></svg
+		>
+		<svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"
+			><path fill="currentColor" d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z"></path></svg
+		>
+		<span class="lbl-light">{s.light}</span>
+		<span class="lbl-dark">{s.dark}</span>
+	</button>
+</div>
+
+<script>
+	const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
+	btn?.addEventListener('click', () => {
+		const root = document.documentElement;
+		const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+		root.setAttribute('data-theme', next);
+		try {
+			localStorage.setItem('cert-theme', next);
+		} catch {}
+	});
+</script>

@@ -1,0 +1,9 @@
+---
+// Caja "En 60 segundos": las ideas que más preguntas resuelven.
+interface Props { title?: string }
+const { title = 'En 60 segundos' } = Astro.props;
+---
+<aside class="c-key">
+	<p class="c-key-title">{title}</p>
+	<slot />
+</aside>

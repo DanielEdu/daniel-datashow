@@ -1,0 +1,280 @@
+---
+// Test estilo examen. HTML generado en el servidor + script liviano (sin framework).
+// Modo Estudio: feedback al responder. Modo Examen: se corrige al final.
+// El mejor puntaje se guarda en localStorage con la llave data-key.
+import { Code } from 'astro:components';
+import type { Question } from '../../data/certificaciones/types';
+import { inlineMd, paragraphs } from './i18n';
+
+interface Props {
+	storageKey: string; // cert:<cert>:<module>:<round>
+	title: string;
+	questions: Question[];
+	lang: 'es' | 'en';
+}
+const { storageKey, title, questions, lang } = Astro.props;
+const L =
+	lang === 'es'
+		? {
+				study: 'Estudio',
+				exam: 'Examen',
+				mode: 'Modo',
+				submit: 'Corregir',
+				retry: 'Reintentar (opciones mezcladas)',
+				correct: 'Correcta',
+				wrong: 'Incorrecta',
+				answer: 'Respuesta',
+				why: 'Por qué',
+				trap: 'Trampa',
+				docs: 'Docs',
+				score: 'Puntaje',
+				best: 'Mejor',
+				unanswered: 'sin responder',
+				pace: '≈ 2 min por pregunta en el examen',
+			}
+		: {
+				study: 'Study',
+				exam: 'Exam',
+				mode: 'Mode',
+				submit: 'Grade',
+				retry: 'Retry (shuffled options)',
+				correct: 'Correct',
+				wrong: 'Incorrect',
+				answer: 'Answer',
+				why: 'Why',
+				trap: 'Trap',
+				docs: 'Docs',
+				score: 'Score',
+				best: 'Best',
+				unanswered: 'unanswered',
+				pace: '≈ 2 min per question on the exam',
+			};
+const letters = ['A', 'B', 'C', 'D'];
+---
+
+<section
+	class="quiz"
+	data-quiz
+	data-key={storageKey}
+	data-l-correct={L.correct}
+	data-l-wrong={L.wrong}
+	data-l-unanswered={L.unanswered}
+	data-l-best={L.best}
+>
+	<header class="quiz-head">
+		<div>
+			<h3 class="quiz-title">{title}</h3>
+			<p class="quiz-meta">
+				{questions.length} Q · {L.pace} · <span class="quiz-best" data-best></span>
+			</p>
+		</div>
+		<div class="quiz-mode" role="group" aria-label={L.mode}>
+			<button type="button" class="on" data-mode="study" aria-pressed="true">{L.study}</button>
+			<button type="button" data-mode="exam" aria-pressed="false">{L.exam}</button>
+		</div>
+	</header>
+
+	<ol class="quiz-list">
+		{
+			questions.map((q, qi) => (
+				<li class="q" data-answer={q.answer} data-id={q.id}>
+					<div class="q-num">{qi + 1}</div>
+					<div class="q-body">
+						<div class="q-stem" set:html={paragraphs(q.stem)} />
+						{q.code && (
+							<div class="q-code">
+								<Code
+									code={q.code.src}
+									lang={q.code.lang === 'text' ? 'plaintext' : q.code.lang}
+									themes={{ light: 'github-light', dark: 'github-dark' }}
+									defaultColor="dark"
+								/>
+							</div>
+						)}
+						<div class="q-opts">
+							{q.options.map((o, oi) => (
+								<button type="button" class="q-opt" data-i={oi} aria-pressed="false">
+									<span class="q-letter">{letters[oi]}</span>
+									<span class="q-text" set:html={inlineMd(o)} />
+								</button>
+							))}
+						</div>
+						<div class="q-feedback" hidden aria-live="polite">
+							<p class="q-verdict" />
+							<div class="q-why">
+								<strong>{L.why}:</strong> <span set:html={inlineMd(q.explanation)} />
+							</div>
+							{q.trap && (
+								<p class="q-trap">
+									<strong>{L.trap}:</strong> <span set:html={inlineMd(q.trap)} />
+								</p>
+							)}
+							<p class="q-docs">
+								{L.docs}:{' '}
+								{q.docs.map((d, di) => (
+									<>
+										{di > 0 && ' · '}
+										<a href={d} target="_blank" rel="noreferrer">
+											{d.replace(/^https:\/\/docs\.databricks\.com\/(aws\/en\/)?/, '')}
+										</a>
+									</>
+								))}
+							</p>
+							<p class="q-objective">{q.objective}</p>
+						</div>
+					</div>
+				</li>
+			))
+		}
+	</ol>
+
+	<footer class="quiz-foot">
+		<button type="button" class="btn-cert primary" data-submit hidden>{L.submit}</button>
+		<div class="quiz-result" data-result hidden aria-live="polite"></div>
+		<button type="button" class="btn-cert" data-retry hidden>{L.retry}</button>
+	</footer>
+</section>
+
+<script>
+	type Store = { best: number; total: number; last: number; at: string };
+
+	const shuffle = <T,>(a: T[]) => {
+		for (let i = a.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[a[i], a[j]] = [a[j], a[i]];
+		}
+		return a;
+	};
+
+	function initQuiz(root: HTMLElement) {
+		const key = root.dataset.key!;
+		const items = Array.from(root.querySelectorAll<HTMLLIElement>('.q'));
+		const submitBtn = root.querySelector<HTMLButtonElement>('[data-submit]')!;
+		const retryBtn = root.querySelector<HTMLButtonElement>('[data-retry]')!;
+		const result = root.querySelector<HTMLDivElement>('[data-result]')!;
+		const bestEl = root.querySelector<HTMLSpanElement>('[data-best]')!;
+		const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mode]'));
+		let mode: 'study' | 'exam' = 'study';
+		let done = false;
+
+		const read = (): Store | null => {
+			try {
+				return JSON.parse(localStorage.getItem(key) || 'null');
+			} catch {
+				return null;
+			}
+		};
+		const showBest = () => {
+			const s = read();
+			bestEl.textContent = s ? `${root.dataset.lBest}: ${s.best}/${s.total}` : '';
+		};
+
+		const reset = () => {
+			done = false;
+			result.hidden = true;
+			retryBtn.hidden = true;
+			submitBtn.hidden = mode !== 'exam';
+			items.forEach((q) => {
+				q.classList.remove('answered', 'ok', 'ko', 'graded');
+				q.querySelector<HTMLElement>('.q-feedback')!.hidden = true;
+				const box = q.querySelector<HTMLElement>('.q-opts')!;
+				const opts = shuffle(Array.from(box.querySelectorAll<HTMLButtonElement>('.q-opt')));
+				opts.forEach((o, i) => {
+					o.classList.remove('sel', 'is-correct', 'is-wrong');
+					o.disabled = false;
+					o.setAttribute('aria-pressed', 'false');
+					o.querySelector('.q-letter')!.textContent = 'ABCD'[i];
+					box.appendChild(o);
+				});
+			});
+		};
+
+		const grade = (q: HTMLLIElement) => {
+			const answer = Number(q.dataset.answer);
+			const opts = Array.from(q.querySelectorAll<HTMLButtonElement>('.q-opt'));
+			const sel = opts.find((o) => o.classList.contains('sel'));
+			const ok = !!sel && Number(sel.dataset.i) === answer;
+			opts.forEach((o) => {
+				o.disabled = true;
+				if (Number(o.dataset.i) === answer) o.classList.add('is-correct');
+				else if (o === sel) o.classList.add('is-wrong');
+			});
+			const correctLetter = opts.find((o) => Number(o.dataset.i) === answer)!.querySelector('.q-letter')!.textContent;
+			q.classList.add('graded', ok ? 'ok' : 'ko');
+			const fb = q.querySelector<HTMLElement>('.q-feedback')!;
+			const v = fb.querySelector<HTMLElement>('.q-verdict')!;
+			v.textContent = ok
+				? `✓ ${root.dataset.lCorrect}`
+				: `✗ ${sel ? root.dataset.lWrong : root.dataset.lUnanswered} → ${correctLetter}`;
+			fb.hidden = false;
+			return ok;
+		};
+
+		const finish = () => {
+			done = true;
+			const total = items.length;
+			const score = items.filter((q) => q.classList.contains('ok')).length;
+			const pct = Math.round((score / total) * 100);
+			result.innerHTML = `<strong>${score}/${total}</strong> · ${pct}%`;
+			result.className = `quiz-result ${pct >= 80 ? 'good' : pct >= 70 ? 'mid' : 'low'}`;
+			result.hidden = false;
+			retryBtn.hidden = false;
+			submitBtn.hidden = true;
+			const prev = read();
+			const store: Store = {
+				best: Math.max(score, prev?.best ?? 0),
+				total,
+				last: score,
+				at: new Date().toISOString(),
+			};
+			try {
+				localStorage.setItem(key, JSON.stringify(store));
+			} catch {}
+			showBest();
+			document.dispatchEvent(new CustomEvent('cert-progress', { detail: { key } }));
+		};
+
+		items.forEach((q) => {
+			q.querySelectorAll<HTMLButtonElement>('.q-opt').forEach((o) => {
+				o.addEventListener('click', () => {
+					if (done || q.classList.contains('graded')) return;
+					q.querySelectorAll<HTMLButtonElement>('.q-opt').forEach((x) => {
+						x.classList.remove('sel');
+						x.setAttribute('aria-pressed', 'false');
+					});
+					o.classList.add('sel');
+					o.setAttribute('aria-pressed', 'true');
+					q.classList.add('answered');
+					if (mode === 'study') {
+						grade(q);
+						if (items.every((x) => x.classList.contains('graded'))) finish();
+					}
+				});
+			});
+		});
+
+		submitBtn.addEventListener('click', () => {
+			items.forEach((q) => grade(q));
+			finish();
+		});
+		retryBtn.addEventListener('click', () => {
+			reset();
+			root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		});
+		modeBtns.forEach((b) =>
+			b.addEventListener('click', () => {
+				mode = b.dataset.mode as 'study' | 'exam';
+				modeBtns.forEach((x) => {
+					x.classList.toggle('on', x === b);
+					x.setAttribute('aria-pressed', String(x === b));
+				});
+				reset();
+			}),
+		);
+
+		showBest();
+		reset();
+	}
+
+	document.querySelectorAll<HTMLElement>('[data-quiz]').forEach(initQuiz);
+</script>

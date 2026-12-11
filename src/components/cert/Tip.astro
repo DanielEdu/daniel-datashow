@@ -1,0 +1,9 @@
+---
+// Nota breve: dato útil o matiz de la documentación.
+interface Props { title?: string }
+const { title } = Astro.props;
+---
+<aside class="c-tip">
+	{title && <p class="c-tip-title">{title}</p>}
+	<slot />
+</aside>
