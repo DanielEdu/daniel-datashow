@@ -24,6 +24,18 @@ export const CATEGORIAS: Record<Categoria, { es: string; en: string }> = {
 
 export const PRESENTACIONES: Presentacion[] = [
 	{
+		slug: 'databricks-data-engineer-associate',
+		titulo: 'Data Engineer Associate: guía de repaso',
+		descripcion: {
+			es: 'Repaso visual del Databricks Certified Data Engineer Associate (guía de agosto 2026): la ficha del examen, qué cambió en 2026, el peso de cada sección, lo que más se pregunta en ingesta, transformación, Lakeflow Jobs, CI/CD, troubleshooting y gobernanza, las trampas que se repiten y un plan de 7 días.',
+			en: 'A visual review of the Databricks Certified Data Engineer Associate (August 2026 guide): the exam at a glance, what changed in 2026, section weights, what gets asked most in ingestion, transformation, Lakeflow Jobs, CI/CD, troubleshooting and governance, recurring traps and a 7-day plan.',
+		},
+		categoria: 'databricks',
+		fecha: '2026-12-11',
+		tags: ['Certificación', 'Data Engineer', 'Lakeflow', 'Unity Catalog'],
+		slides: 16,
+	},
+	{
 		slug: 'databricks-para-negocio',
 		titulo: 'Databricks para negocio',
 		descripcion: {
