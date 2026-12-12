@@ -1,0 +1,375 @@
+---
+cert: databricks-data-engineer-associate
+module: m3-transformation
+title: Data Transformation and Modeling
+minutes: 25
+updated: 2026-12-11
+---
+
+<Key title="In 60 seconds">
+- **Bronze → silver:** clean with `trim`, `cast` (or `try_cast`), `to_date` with an explicit format, and null handling (`na.fill`, `na.drop`, `coalesce`). Write the result to a new table.
+- **Joins:** `join(df2, ["k1","k2"], "left")` for several keys. `broadcast(df)` or `/*+ BROADCAST(t) */` for the small table. DataFrame `union` and `unionAll` **do not deduplicate and match by position**; `unionByName` matches by name. SQL `UNION` deduplicates, `UNION ALL` does not.
+- **Rows and columns:** `withColumn`, `withColumnRenamed`, `drop`, `filter`, `split` (the pattern is a **regex**) and `explode` (drops null and empty) versus `explode_outer` (keeps them).
+- **Dedup and aggregates:** `dropDuplicates(["k"])` does not guarantee which row stays. To keep the latest, use `ROW_NUMBER()` with `QUALIFY`. `count(col)` ignores nulls. `approx_count_distinct` is fast and approximate.
+- **Tuning:** `spark.sql.shuffle.partitions` (200 on classic, `auto` on serverless) rules DataFrames and SQL. `spark.default.parallelism` only affects RDDs. Executor and driver memory are set in the classic cluster config. Change **one** parameter and **measure again**.
+- **Gold:** view (computed when queried), materialized view (precomputed result), streaming table (only processes new data), table (Delta that you write).
+- **Quality:** expectations in Lakeflow pipelines (**warn** by default, `DROP ROW`, `FAIL UPDATE`) and Delta constraints (`CHECK`, `NOT NULL`) on regular tables.
+</Key>
+
+## 1. Cleaning bronze → silver
+
+The **bronze** layer holds the raw data, almost always as strings. In **silver** you give it correct types, no stray whitespace and a clear null policy. You read bronze, transform, and write a **new** table.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REPLACE TABLE workspace.silver.orders AS
+SELECT
+  CAST(order_id AS BIGINT)                       AS order_id,
+  TRIM(customer_name)                            AS customer_name,
+  try_cast(TRIM(amount) AS DECIMAL(10,2))        AS amount,
+  to_date(order_date, 'yyyy-MM-dd')              AS order_date,
+  COALESCE(country, 'UNKNOWN')                   AS country
+FROM workspace.bronze.orders
+WHERE order_id IS NOT NULL;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import functions as F
+
+silver = (
+    spark.table("workspace.bronze.orders")
+    .withColumn("order_id", F.col("order_id").cast("bigint"))
+    .withColumn("customer_name", F.trim("customer_name"))
+    .withColumn("amount", F.expr("try_cast(trim(amount) AS decimal(10,2))"))
+    .withColumn("order_date", F.to_date("order_date", "yyyy-MM-dd"))
+    .na.fill({"country": "UNKNOWN"})
+    .dropna(subset=["order_id"])
+)
+silver.write.mode("overwrite").saveAsTable("workspace.silver.orders")
+```
+
+| You need to… | Use |
+|---|---|
+| Strip whitespace | `trim(col)` (also `ltrim`, `rtrim`) |
+| Change type | `col.cast("int")` or `CAST(x AS INT)` |
+| Change type without a bad value breaking the job | `try_cast(x AS INT)`: returns `NULL` if it cannot convert |
+| Parse a date from a string | `to_date(col, "dd/MM/yyyy")`: the format must match the data |
+| Replace nulls with a value | `na.fill({"col": 0})`, `fillna`, `coalesce(col, lit(0))` |
+| Drop rows with nulls | `na.drop()` or `dropna(subset=[...])` |
+
+<Trap title="Exam trap">
+A value like `'N/A'` or `''` **is not null**. `na.drop()` and `na.fill()` do not touch it. Convert it first (`try_cast`, `nullif`, `when`) and then handle the null. Also, with ANSI mode on, a `CAST` that cannot convert **fails**; `try_cast` returns `NULL`.
+</Trap>
+
+## 2. Combining DataFrames: joins and unions
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Inner: only keys that exist on both sides
+SELECT o.order_id, c.name
+FROM orders o INNER JOIN customers c ON o.customer_id = c.id;
+
+-- Left: all rows from the left side; null where there is no match
+SELECT c.id, o.total
+FROM customers c LEFT JOIN orders o
+  ON o.customer_id = c.id AND o.status = 'PAID';
+
+-- Several keys
+SELECT * FROM lines l JOIN shipments s
+  ON l.order_id = s.order_id AND l.line_no = s.line_no;
+
+-- Broadcast hint: sends the small table to every executor
+SELECT /*+ BROADCAST(d) */ f.*, d.region
+FROM facts f JOIN dim_region d ON f.region_id = d.id;
+
+-- Cross join: cartesian product (1,000 x 365 = 365,000 rows)
+SELECT s.store_id, c.day FROM stores s CROSS JOIN calendar c;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql.functions import broadcast
+
+df = orders.join(customers, orders.customer_id == customers.id, "inner")
+df = lines.join(shipments, ["order_id", "line_no"], "left")   # several keys
+df = facts.join(broadcast(dim_region), "region_id")           # broadcast
+df = stores.crossJoin(calendar)                               # cartesian
+```
+
+- If you join on a **list of names** (`["order_id","line_no"]`), the key column appears only once. If you join on an expression (`a.id == b.id`), both columns appear.
+- Joining on an incomplete key **multiplies rows** (fan-out) and inflates your sums. If the relationship is on two columns, use both.
+- A **broadcast join** avoids shuffling the large table. Spark picks it on its own if the small table is under `spark.sql.autoBroadcastJoinThreshold` (10 MB by default in Apache Spark). On Databricks, AQE can also switch to broadcast at run time with its own threshold (`spark.databricks.adaptive.autoBroadcastJoinThreshold`, 30 MB). If the table is larger and you know it fits in memory, you force the hint.
+
+<Trap title="Exam trap">
+In a `LEFT JOIN`, a `WHERE o.status = 'PAID'` filter on the right table **removes the rows with no match** and the join behaves like an inner join. If you want to keep every row from the left side, put that predicate in the `ON`.
+</Trap>
+
+### Union: the table that gets asked about most
+
+| Operation | By position or name | Deduplicates? |
+|---|---|---|
+| `df1.union(df2)` | Position | **No** (it is UNION ALL) |
+| `df1.unionAll(df2)` | Position | **No** (alias of `union`) |
+| `df1.unionByName(df2)` | **Name** | No. With `allowMissingColumns=True` it fills missing columns with null |
+| SQL `UNION` | Position | **Yes** |
+| SQL `UNION ALL` | Position | No |
+
+<Trap title="Exam trap">
+If two sources have the same columns in a different order, `union` mixes them without an error when the types are compatible. It is a silent bug. The answer is `unionByName`. And if they ask for "no duplicates" on a DataFrame, `union(...).dropDuplicates()` or SQL `UNION`.
+</Trap>
+
+## 3. Columns, rows and structure
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT
+  order_id,
+  split(tags, ',')                    AS tag_array,   -- string -> array
+  amount * 1.19                       AS amount_gross
+FROM silver.orders
+WHERE country = 'CO';
+
+-- An array to rows
+SELECT order_id, explode(items) AS item FROM silver.orders;        -- drops null
+SELECT order_id, explode_outer(items) AS item FROM silver.orders;  -- keeps them
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import functions as F
+
+df = (
+    df.withColumn("amount_gross", F.col("amount") * 1.19)   # adds or replaces
+      .withColumnRenamed("cust", "customer_id")             # renames
+      .withColumn("tag_array", F.split("tags", ","))        # string -> array
+      .drop("tags")                                         # removes columns
+      .filter(F.col("country") == "CO")                     # same as where
+)
+items = df.select("order_id", F.explode_outer("items").alias("item"))
+```
+
+- `withColumn` with an existing name **replaces** the column.
+- `split(col, pattern)` takes a **regular expression**. To split on `|` or `.` you have to escape them: `split(col, "\\|")`.
+- `explode` drops rows whose array is `NULL` or empty. `explode_outer` keeps them with `NULL`. If the scenario says "do not lose orders without items", it is `explode_outer`.
+
+## 4. Deduplication and aggregations
+
+| You need to… | Use |
+|---|---|
+| Remove fully identical rows | `distinct()` |
+| One row per key, any one will do | `dropDuplicates(["k"])` |
+| One row per key, **the most recent** | `ROW_NUMBER() OVER (PARTITION BY k ORDER BY ts DESC) = 1` |
+| Count rows | `count(*)` (includes nulls) |
+| Count non-null values of a column | `count(col)` |
+| Exact distinct count | `countDistinct(col)` / `COUNT(DISTINCT col)` |
+| Approximate distinct count on huge tables | `approx_count_distinct(col)` (default error of 5%) |
+| Average | `avg(col)` or `mean(col)` (they ignore nulls) |
+| Quick statistics | `df.describe()` (count, mean, stddev, min, max) and `df.summary()` (adds the 25th, 50th and 75th percentiles) |
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Latest version of each customer
+SELECT *
+FROM bronze.customers
+QUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY updated_at DESC) = 1;
+
+SELECT count(*), count(email), count(DISTINCT email), approx_count_distinct(email)
+FROM silver.customers;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import Window, functions as F
+
+w = Window.partitionBy("customer_id").orderBy(F.col("updated_at").desc())
+latest = (df.withColumn("rn", F.row_number().over(w))
+            .filter("rn = 1").drop("rn"))
+
+df.agg(F.count("*"), F.count("email"), F.countDistinct("email")).show()
+df.select("amount").summary().show()
+```
+
+<Trap title="Exam trap">
+`df.orderBy(col("updated_at").desc()).dropDuplicates(["customer_id"])` **does not guarantee** that the most recent row is the one that stays, because the ordering does not survive the shuffle. For "the latest per key" the answer is the window function.
+</Trap>
+
+<Tip title="MERGE INTO: good to know">
+When silver has to be kept up to date (upsert) instead of rewritten, you use `MERGE INTO`:
+
+```sql
+MERGE INTO silver.customers t
+USING updates s ON t.customer_id = s.customer_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+```
+
+`WHEN NOT MATCHED BY SOURCE` acts on target rows that no longer come from the source (for example, deleting them). Before a `MERGE`, deduplicate the source: two source rows for the same key are an error.
+</Tip>
+
+## 5. Basic tuning parameters
+
+| Parameter | What it controls | Where it is set |
+|---|---|---|
+| `spark.sql.shuffle.partitions` | Partitions after a shuffle from joins and aggregations in DataFrames and SQL. Default 200 on classic; `auto` on serverless | Run time: `spark.conf.set`. Also works on serverless |
+| `spark.default.parallelism` | Default partitions for **RDDs**. Does not affect DataFrames or SQL | Cluster config |
+| `spark.executor.memory` | Memory of each executor | **Classic** cluster config. Not at run time and not on serverless |
+| `spark.driver.memory` | Driver memory | **Classic** cluster config |
+| `spark.sql.autoBroadcastJoinThreshold` | Maximum size for automatic broadcast (10 MB by default; `-1` turns it off) | Run time |
+
+- **AQE** (Adaptive Query Execution) is on by default: it coalesces small partitions after the shuffle, can switch to a broadcast join and handles skew in joins. That is why touching `shuffle.partitions` over and over is no longer the first move.
+- **The tuning loop:** measure the baseline (duration, shuffle bytes, spill) in the Spark UI or the query profile, change **a single parameter**, run again and compare. If it does not improve, revert it.
+
+<Trap title="Exam trap">
+"Raise `spark.default.parallelism` to speed up a DataFrame `groupBy`" does nothing: that parameter is for RDDs. And "raise `spark.executor.memory` from the notebook" does not work either: memory is defined when you create the classic cluster, and on serverless you do not control it.
+</Trap>
+
+## 6. Gold layer objects in Unity Catalog
+
+| Object | What it stores | When | How it updates |
+|---|---|---|---|
+| **View** | Only the query (no data) | Expose a subset, hide columns, data that is always current and cheap to maintain | Recomputed **on every query** |
+| **Materialized view** | The precomputed result | Aggregates that many users query (BI dashboards) | `SCHEDULE` or `REFRESH`; incremental when possible |
+| **Streaming table** | Delta table fed by an incremental flow | Ingestion and append transformations over new data | Each refresh processes **only what is new** |
+| **Table** | Regular Delta | When you control the write (jobs, `MERGE`, `CTAS`) | Your code |
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE VIEW gold.customers_public AS
+SELECT customer_id, country FROM silver.customers;           -- no PII
+
+CREATE MATERIALIZED VIEW gold.daily_revenue
+  SCHEDULE EVERY 1 HOUR
+AS SELECT order_date, SUM(amount) AS revenue
+   FROM silver.orders GROUP BY order_date;
+
+REFRESH MATERIALIZED VIEW gold.daily_revenue;               -- manual refresh
+
+CREATE OR REFRESH STREAMING TABLE bronze.events
+AS SELECT * FROM STREAM read_files('/Volumes/main/raw/events/', format => 'json');
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark import pipelines as dp   # Lakeflow Spark Declarative Pipelines (was DLT)
+
+@dp.materialized_view
+def daily_revenue():
+    return (spark.read.table("silver.orders")
+            .groupBy("order_date").sum("amount"))
+
+@dp.table                      # streaming table because the query is streaming
+def events_clean():
+    return spark.readStream.table("bronze.events").filter("event_id IS NOT NULL")
+```
+
+**Lakeflow pipelines** (the guide calls them *Lakeflow Spark Declarative Pipelines*, formerly DLT) create both materialized views and streaming tables. In Databricks SQL you can also create them with SQL and schedule them with `SCHEDULE`.
+
+<Trap title="Exam trap">
+A view **does not save compute**: every query recomputes everything. If the scenario describes many analysts querying the same heavy aggregate, the answer is the materialized view. And a streaming table is for data that **arrives** (append), not for an aggregate over the whole history.
+</Trap>
+
+## 7. Data quality
+
+### Expectations in pipelines
+
+| Action | SQL | Python | What happens to the invalid row |
+|---|---|---|---|
+| **warn** (default) | `EXPECT (cond)` | `@dp.expect` | It is **kept** and counted in the metrics |
+| **drop** | `... ON VIOLATION DROP ROW` | `@dp.expect_or_drop` | It is dropped |
+| **fail** | `... ON VIOLATION FAIL UPDATE` | `@dp.expect_or_fail` | The update fails and is rolled back |
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REFRESH STREAMING TABLE silver.orders (
+  CONSTRAINT has_id    EXPECT (order_id IS NOT NULL) ON VIOLATION DROP ROW,
+  CONSTRAINT amount_ok EXPECT (amount > 0),
+  CONSTRAINT date_ok   EXPECT (order_date >= '2020-01-01') ON VIOLATION FAIL UPDATE
+)
+AS SELECT * FROM STREAM bronze.orders;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark import pipelines as dp
+
+@dp.table
+@dp.expect("amount_ok", "amount > 0")                   # warn
+@dp.expect_or_drop("has_id", "order_id IS NOT NULL")    # drop
+@dp.expect_or_fail("date_ok", "order_date >= '2020-01-01'")  # fail
+def silver_orders():
+    return spark.readStream.table("bronze.orders")
+
+rules = {"has_id": "order_id IS NOT NULL", "amount_ok": "amount > 0"}
+
+@dp.table
+@dp.expect_all_or_drop(rules)                           # several rules at once
+def silver_orders_2():
+    return spark.readStream.table("bronze.orders")
+```
+
+- Expectations **belong to the pipeline**: they only exist on streaming tables and materialized views in a pipeline or in Databricks SQL. Do not use them in a regular batch notebook.
+
+### Delta constraints (regular tables)
+
+<p class="code-label">SQL</p>
+
+```sql
+ALTER TABLE silver.orders ADD CONSTRAINT qty_positive CHECK (qty > 0);
+ALTER TABLE silver.orders ALTER COLUMN order_id SET NOT NULL;
+```
+
+If a write violates the constraint, **the whole transaction fails** and no rows get in. There is no "warn" or "drop" mode.
+
+| If they ask for… | Pick |
+|---|---|
+| Drop the bad rows and keep going | Expectation **drop** |
+| Keep the bad rows but measure them | Expectation **warn** (the default) |
+| Stop the pipeline if a bad row shows up | Expectation **fail** |
+| Make sure no job can write an invalid value into a Delta table | `CHECK` or `NOT NULL` |
+
+<Trap title="Exam trap">
+An expectation without `ON VIOLATION` **drops nothing**: it only counts. And a materialized view with expectations is refreshed in full, not incrementally.
+</Trap>
+
+<HandsOn id="dea-m3" title="Hands-on minimum" note="Tasks under 30 min in Databricks Free Edition (its default catalog is workspace). Tick them off as you go.">
+- Create a bronze table with dirty strings (spaces, `'N/A'`, `dd/MM/yyyy` dates) and build `silver` with `trim`, `try_cast` and `to_date`. Compare the result with a plain `CAST`.
+- Union two DataFrames whose columns are in a different order: first with `union`, then with `unionByName`. Check the values and compare `count()` with SQL `UNION` and `UNION ALL`.
+- Deduplicate a customers table with `QUALIFY ROW_NUMBER()` and verify that the most recent row per customer stayed. Also try `dropDuplicates` and compare.
+- Create a view and a materialized view over the same aggregate, insert new rows into the source table and see when each one reflects them (`REFRESH MATERIALIZED VIEW`).
+- Add `CHECK (qty > 0)` to a Delta table and try an `INSERT` that violates it. Then, in a notebook, run `spark.conf.get("spark.sql.shuffle.partitions")` and compare the value with the classic default.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need to… | Syntax or fact |
+|---|---|
+| Cast without a bad value failing | `try_cast(x AS INT)` |
+| Join with several keys | `a.join(b, ["k1","k2"], "left")` |
+| Broadcast | `broadcast(df)` / `/*+ BROADCAST(t) */` |
+| Union by name | `unionByName(df2, allowMissingColumns=True)` |
+| Union without duplicates | SQL `UNION` (DataFrame `union` does not deduplicate) |
+| Array to rows without losing nulls | `explode_outer` |
+| Latest row per key | `QUALIFY ROW_NUMBER() OVER (PARTITION BY k ORDER BY ts DESC) = 1` |
+| Approximate distinct count | `approx_count_distinct(col)` |
+| Statistics | `df.describe()` / `df.summary()` |
+| Shuffle partitions | `spark.sql.shuffle.partitions` (200 classic, `auto` serverless) |
+| Broadcast threshold | `spark.sql.autoBroadcastJoinThreshold` (10 MB, `-1` turns it off) |
+| Executor and driver memory | Classic cluster config, not at run time |
+| MV with scheduled refresh | `CREATE MATERIALIZED VIEW ... SCHEDULE EVERY 1 HOUR` |
+| Manual refresh | `REFRESH MATERIALIZED VIEW x` / `REFRESH STREAMING TABLE x` |
+| Expectation warn, drop, fail | `EXPECT` / `ON VIOLATION DROP ROW` / `ON VIOLATION FAIL UPDATE` |
+| Expectation in Python | `@dp.expect`, `@dp.expect_or_drop`, `@dp.expect_or_fail` |
+| Constraint in Delta | `ADD CONSTRAINT c CHECK (...)`, `ALTER COLUMN c SET NOT NULL` |

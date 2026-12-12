@@ -1,0 +1,230 @@
+---
+cert: databricks-data-engineer-associate
+module: m5-cicd
+title: Implementing CI/CD
+minutes: 18
+updated: 2026-12-11
+---
+
+<Key title="In 60 seconds">
+- **Git folders** (formerly Repos) connect the workspace to your Git provider. From the UI you clone, create and switch branches, **Commit & Push** and **Pull**.
+- **Pull requests are not created in Databricks.** You push the branch and open the PR in GitHub, Azure DevOps or your provider.
+- **Declarative Automation Bundles** (formerly Databricks Asset Bundles) describe jobs, pipelines and other resources in a `databricks.yml` versioned in Git.
+- **One codebase, several targets** (`dev`, `test`, `prod`). Whatever changes per environment is resolved with `variables` and overrides in each target.
+- **`mode: development`** prefixes names and **pauses schedules and triggers**. **`mode: production`** validates the Git branch and requires a controlled deployment.
+- **Variable precedence, highest to lowest:** `--var` > `BUNDLE_VAR_` > `variable-overrides.json` > target variables > `default`.
+- **In CI:** `validate` → `deploy -t` → `run`, with a **service principal** (OAuth M2M or, better, workload identity federation).
+</Key>
+
+## 1. Git folders in the Databricks UI
+
+| I want to… | Where |
+|---|---|
+| Clone a repo | **Create > Git folder** and paste the repo URL |
+| Create or switch branches | The folder's **Git** dialog (branch selector) |
+| Save changes | **Commit & Push** (the commit message is required) |
+| Bring in remote changes | **Pull** |
+| Merge, rebase, reset and conflicts | **Git** dialog |
+| **Open a pull request** | **In the Git provider**, not in Databricks |
+
+- To link GitHub, Databricks recommends OAuth (GitHub App) over a personal access token.
+- Each person works in **their own Git folder** and on their own branch. You do not edit a shared branch directly in the workspace.
+- Typical flow: create a branch → edit → **Commit & Push** → open the PR in the provider → review and merge → **Pull** `main` in the folder.
+
+<Trap title="Exam trap">
+The exam guide talks about "creating pull requests using Databricks Git integration". In practice, the Databricks UI does **not** create PRs. If an option says "use the Create pull request button in the Git dialog", it is the distractor. The correct answer is to **push the branch and open the PR in the Git provider**.
+</Trap>
+
+## 2. Declarative Automation Bundles: structure and environments
+
+A bundle is a project with a `databricks.yml` at the root. The main mappings:
+
+| Mapping | What it is for |
+|---|---|
+| `bundle` (required) | The bundle name (`name`) |
+| `include` | Other YAML files with resources |
+| `variables` | Values that change per environment |
+| `resources` | jobs, pipelines, dashboards, apps… |
+| `targets` | Environments (dev, test, prod) with their overrides |
+| `workspace`, `permissions`, `run_as` | Where it deploys, who has access and the identity it runs as |
+
+### A small, complete example
+
+<p class="code-label">YAML</p>
+
+```yaml
+bundle:
+  name: orders_etl
+
+variables:
+  catalog:
+    description: Catalog where the job writes
+    default: workspace
+
+resources:
+  jobs:
+    orders_job:
+      name: orders_job
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/Bogota
+      tasks:
+        - task_key: build_gold
+          notebook_task:
+            notebook_path: ./src/build_gold.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://dev-example.cloud.databricks.com
+  prod:
+    mode: production
+    workspace:
+      host: https://prod-example.cloud.databricks.com
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: main
+    run_as:
+      service_principal_name: "11111111-2222-3333-4444-555555555555"
+```
+
+### Variables
+
+- They are declared under `variables` (with `description` and `default`) and used as `${var.catalog}`.
+- `lookup` finds an id by name at deploy time, for example `lookup: { warehouse: "Shared SQL" }`. That way you do not hardcode ids that change between workspaces.
+- They are resolved at **deploy time**. If you need a value at **run time**, use **job parameters**.
+- Possible values and their **precedence** (the first one wins):
+
+| # | Source |
+|---|---|
+| 1 | `--var="catalog=x"` on the command |
+| 2 | Environment variable `BUNDLE_VAR_catalog` |
+| 3 | `.databricks/bundle/<target>/variable-overrides.json` |
+| 4 | `variables` inside the target |
+| 5 | The variable's `default` |
+
+<Tip title="Secrets in CI">
+Do not put the secret in the YAML. Declare the variable without a value and, in CI, export `BUNDLE_VAR_<name>` from the tool's secret store (for example GitHub Secrets). For code that runs in the workspace, the usual way is to read from a secret scope with `dbutils.secrets.get`.
+</Tip>
+
+### Modes and presets
+
+| | `mode: development` | `mode: production` |
+|---|---|---|
+| Names | `[dev <user>]` prefix and `dev` tag | No prefix |
+| Schedules and triggers | **Paused** | Active |
+| Pipelines | `development: true` | Requires `development: false` |
+| Concurrent runs and deploy lock | Allows concurrent runs, no lock | Normal lock |
+| Git branch | Not validated | Must match `git.branch` (`--force` skips it) |
+| Identity | The user who deploys | `run_as` with a **service principal** is recommended |
+
+- **Presets** are declared inside a target and tweak behavior: `name_prefix`, `pipelines_development`, `trigger_pause_status`, `jobs_max_concurrent_runs` and `tags`. They override the mode's defaults, and anything you define on the resource overrides the presets.
+- A typical `test` target: no `mode: development`, with `presets: name_prefix: "[test] "` and `trigger_pause_status: PAUSED`.
+
+<Trap title="Exam trap">
+"My dev job does not run on its cron." That is not a bug: **development pauses schedules and triggers**. You launch it with `databricks bundle run` or set `schedule.pause_status: UNPAUSED` on that job (what you define on the resource wins over the preset).
+</Trap>
+
+## 3. Deploying and promoting jobs and pipelines
+
+- The **same code** is promoted from dev to test to prod by changing only the target: `databricks bundle deploy -t prod`. Jobs, pipelines and other resources are deployed as a set.
+- Each target has its own deployment state in the workspace, so dev and prod do not step on each other.
+- A resource created earlier in the UI is brought into the bundle with `databricks bundle generate`, which generates the configuration from an existing job or pipeline.
+- In prod, the run identity is the `run_as` service principal, separate from whoever deploys.
+
+## 4. Databricks CLI in CI/CD
+
+<p class="code-label">Bash</p>
+
+```bash
+databricks bundle validate -t prod        # check the configuration
+databricks bundle deploy -t prod          # create or update the resources
+databricks bundle run -t prod orders_job  # start the job by its resource key
+databricks bundle summary -t prod         # what is deployed, with links
+databricks bundle destroy -t dev          # delete the deployed resources
+databricks bundle generate job --existing-job-id 123   # bring in an existing job
+```
+
+- Order in a CI pipeline: **validate → deploy → run**. `validate` fails fast if the YAML has errors.
+- `deploy` has `--auto-approve` and `--fail-on-active-runs`. `run` has `--no-wait` and `--params`.
+- `destroy` is useful for cleaning up ephemeral environments, for example one deployment per PR.
+
+### Authentication without humans
+
+| Method | When |
+|---|---|
+| **Workload identity federation** (OIDC) with a service principal | Preferred in GitHub Actions, Azure DevOps or GitLab: **you store no secret** |
+| **OAuth M2M** with a service principal | Alternative with client id and client secret in environment variables |
+| PAT of a service principal | Possible, but it is a long-lived credential |
+| Browser user login | Only for interactive work, not for CI |
+
+Typical variables: `DATABRICKS_HOST` and `DATABRICKS_CLIENT_ID` (plus `DATABRICKS_CLIENT_SECRET` for M2M, or `DATABRICKS_AUTH_TYPE: github-oidc` with federation).
+
+<p class="code-label">YAML</p>
+
+```yaml
+name: deploy-prod
+on:
+  push:
+    branches: [main]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+      - run: databricks bundle deploy -t prod
+      - run: databricks bundle run -t prod orders_job
+```
+
+### Decision table: if they ask for X, pick Y
+
+| If the scenario says… | Pick |
+|---|---|
+| Open a pull request | Push the branch and open the PR **in the Git provider** |
+| Version and promote ETL in a repeatable way | **Declarative Automation Bundles** in Git + CI/CD |
+| Secret without hardcoding it in `databricks.yml` | Variable without a value + `BUNDLE_VAR_` from the CI secret store |
+| Same bundle, different value per environment | `variables` + override in the target |
+| Dev does not run its schedule | `mode: development` pauses it |
+| Prod rejects the deploy from a feature branch | `mode: production` validates `git.branch` |
+| CI without storing secrets | Service principal with **workload identity federation** |
+| Clean up a test environment | `databricks bundle destroy -t <target>` |
+
+<HandsOn id="dea-m5" title="Hands-on minimum" note="Tasks under 30 min in Databricks Free Edition (its default catalog is workspace). Tick them off as you go.">
+- Clone a test repo as a **Git folder**, create a branch, edit a notebook, **Commit & Push** and open the PR in GitHub. Confirm that Databricks does not offer to create the PR.
+- Install the CLI and run `databricks bundle init` to create a sample bundle. Run `databricks bundle validate`.
+- Add a `catalog` variable with `default: workspace` and a `prod` target that overrides it. Test the precedence with `BUNDLE_VAR_catalog=other` and then with `--var`.
+- Deploy with `databricks bundle deploy -t dev` and observe the `[dev ...]` prefix and the paused schedule. Launch it with `databricks bundle run`.
+- Run `databricks bundle summary` and then `databricks bundle destroy -t dev` to clean up.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Use |
+|---|---|
+| Clone a repo | **Create > Git folder** |
+| Save and publish changes | **Commit & Push** |
+| Get the latest changes | **Pull** |
+| Pull request | In the Git provider |
+| Validate the bundle | `databricks bundle validate` |
+| Deploy to an environment | `databricks bundle deploy -t <target>` |
+| Run a bundle job | `databricks bundle run -t <target> <job_key>` |
+| See what is deployed | `databricks bundle summary` |
+| Delete what is deployed | `databricks bundle destroy` |
+| Generate YAML from an existing job | `databricks bundle generate job` |
+| Pass a value in CI | `--var="x=1"` or `BUNDLE_VAR_x` |
+| Variable precedence | `--var` > `BUNDLE_VAR_` > overrides.json > target > `default` |
+| Auth in CI | Service principal: federation (OIDC) or OAuth M2M |

@@ -1,0 +1,227 @@
+---
+cert: databricks-data-engineer-associate
+module: m6-troubleshooting
+title: Troubleshooting, Monitoring, and Optimization
+minutes: 18
+updated: 2026-12-11
+---
+
+<Key title="In 60 seconds">
+- **Run history:** a job's **Runs** tab gives you a matrix with the total duration of each run. Compare the current run against your normal runs. For long-term trends, query the `system.lakeflow.*` system tables.
+- **Run DAG:** read it left to right and look for the **first** task that failed. Downstream tasks end up **Upstream failed** or **Excluded** depending on their *Run if* condition, and they are not the cause.
+- **Spark UI, stage page:** look at **Summary Metrics**. If **Max** is 50% or more above the **75th percentile**, suspect **skew**. If spill shows up, execution memory is short. Serverless has no Spark UI: use the **query profile**.
+- **AQE fixes skew only in shuffle joins.** It does not cover a skewed `groupBy`: that is solved with **salting**.
+- **Liquid Clustering** (`CLUSTER BY`) replaces partitions and ZORDER, and you can change the keys without rewriting the data. **Predictive optimization** runs OPTIMIZE, VACUUM and ANALYZE for you on Unity Catalog **managed** tables.
+- **OOM:** if the **driver** blows up, it was almost always `collect()`, `toPandas()` or a large broadcast. If an **executor** blows up, think skew, huge partitions or spill.
+</Key>
+
+## 1. Run history: compare against the baseline
+
+On a job's page, the **Runs** tab shows a **matrix**: one column per run, with a **Run total duration** bar (taller = slower) and a row of cells per task. Hover over a bar or cell to see start time, duration and status. The run list covers the last 60 days.
+
+- **Baseline:** a healthy run takes about as long as the previous ones. A bar much taller than the rest is the signal.
+- **Responsible task:** in the same matrix, the task cell that grew tells you **which** task changed, without opening each run.
+- **Expected duration warning:** if you configure an expected completion time (a duration metric threshold), the UI warns you when a run exceeds it. It only warns: it does not stop the run (that is what the *timeout* does, covered in module 4).
+- **Failures:** the UI shows a chart of runs finished in the last 48 hours and a table of the most frequent errors in the period.
+
+For trends over weeks or months and failure rates per job, use the Lakeflow **system tables**, which live in `system.lakeflow`: `jobs`, `job_tasks`, `job_run_timeline`, `job_task_run_timeline`, `pipelines` and `pipeline_update_timeline`.
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT job_id,
+       date_trunc('DAY', period_start_time) AS day,
+       avg(run_duration_seconds) / 60       AS avg_minutes,
+       count_if(result_state = 'FAILED')    AS failed_runs
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time >= current_date() - INTERVAL 30 DAYS
+GROUP BY job_id, date_trunc('DAY', period_start_time)
+ORDER BY job_id, day;
+```
+
+<Tip title="System tables details">
+Duration is in `run_duration_seconds` and status is in `result_state`. For per-phase durations (setup, queue, execution) in multi-task jobs, use `job_task_run_timeline`, because the per-phase columns in `job_run_timeline` are only filled for single-task jobs created with old APIs.
+</Tip>
+
+## 2. Pipeline health: states and the DAG
+
+Run states you will see in the UI: **Queued, Pending, Running, Succeeded, Succeeded with failures, Failed, Timed Out, Canceled, Skipped**. A run's result depends on its leaf tasks (the ones with no dependents): if some tasks failed but all leaves finished fine, the run ends as **Succeeded with failures**.
+
+In the run's **DAG**:
+
+1. Find the red task that is **highest up** in the graph: that is the **root cause**.
+2. Downstream tasks that did not run because their *Run if* condition was not met end up **Upstream failed** (conditions All succeeded, At least one succeeded or None failed) or **Excluded** (conditions At least one failed or All failed). Neither is a failure of its own. *All done* always runs.
+3. Open the root task, read the error and use **Repair run** to re-run only what failed and its dependents.
+
+| If you see… | It means | What you do |
+|---|---|---|
+| Task **Failed** and the next ones **Upstream failed** | The failure is in the first one | Fix that one and Repair run |
+| A task **Excluded** | Its *Run if* (At least one failed / All failed) was not met: nothing failed upstream | Normal: it is an error-handling task that was not needed |
+| Run **Timed Out** | It went over the task or job timeout | Check historical duration and adjust the timeout or the code |
+| Run **Succeeded with failures** | A non-leaf task failed and the leaves finished fine | Check which task failed even though the run is green |
+
+<Trap title="Exam trap">
+If the question shows five red tasks, do not fix five things. Find the **first** one in the DAG. The rest are a consequence, and **Excluded** is not an error.
+</Trap>
+
+## 3. Spark UI: skew, shuffle and spill
+
+You reach the Spark UI from the run (classic compute): **Stages** tab → pick the slow stage. Two areas matter on that page:
+
+- **Top:** if the stage spilled, the **Spill (Memory)** and **Spill (Disk)** statistics appear. If they do not appear, there was no spill.
+- **Summary Metrics:** per-task quantiles for **Duration**, **Shuffle Read Size / Records**, **Spill**, etc.
+
+Reading example. A join stage with 200 tasks:
+
+```text
+Summary Metrics for 200 completed tasks
+Metric              Min     25th    Median   75th    Max
+Duration            3 s     4 s     5 s      6 s     4.8 min
+Shuffle Read Size   58 MB   61 MB   63 MB    66 MB   9.4 GB
+Spill (Disk)        0 B     0 B     0 B      0 B     7.2 GB
+```
+
+Reading: the median is 5 s and the max is almost 5 min. One task processed 9.4 GB while the others handled 63 MB. That is **skew**: one key concentrates the data. The disk spill comes from that giant task and would disappear if the distribution were even. The whole stage waits for that task.
+
+| Symptom in the Spark UI | Diagnosis | Fix |
+|---|---|---|
+| **Max** Duration or Shuffle Read ≥ 50% above the **75th** | **Skew** | AQE (if it is a join), salting, broadcast the small table |
+| All tasks with even **Spill** | Partitions too large for the memory | More partitions or instances with more memory |
+| Huge **Shuffle Read/Write** in stages with joins or groupBy | Heavy **shuffle** | Filter and drop columns first, broadcast join, less data into the shuffle |
+| Lots of millisecond tasks | Too many partitions | Fewer partitions (AQE merges them after the shuffle) |
+
+### AQE and skew: the limit that shows up on the exam
+
+**Adaptive Query Execution** is on by default. It splits skewed partitions **only in shuffle joins** (sort-merge, shuffle hash). It treats a partition as skewed when it is more than 5 times the median **and** larger than 256 MB. It does **not** help with broadcast joins or aggregations.
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Skew in GROUP BY: salt the key, aggregate partially, re-aggregate
+WITH partial AS (
+  SELECT customer_id, salt, sum(amount) AS part
+  FROM (SELECT *, CAST(rand() * 10 AS INT) AS salt FROM sales.events)
+  GROUP BY customer_id, salt
+)
+SELECT customer_id, sum(part) AS total
+FROM partial
+GROUP BY customer_id;
+```
+
+<p class="code-label">Python</p>
+
+```python
+from pyspark.sql import functions as F
+
+salted = df.withColumn("salt", (F.rand() * 10).cast("int"))
+partial = salted.groupBy("customer_id", "salt").agg(F.sum("amount").alias("part"))
+result = partial.groupBy("customer_id").agg(F.sum("part").alias("total"))
+```
+
+<Trap title="Exam trap">
+"AQE is already on, so the skewed groupBy fixes itself" is false. AQE handles **join** skew. For `groupBy` the answer is **salting**.
+</Trap>
+
+### And on serverless, where do I look?
+
+Serverless **has no Spark UI**. For the same diagnosis, open the query's **query profile** (in SQL warehouses and serverless), which shows time per operator, rows, spill and bytes read.
+
+## 4. Liquid Clustering and predictive optimization
+
+### Liquid Clustering
+
+A flexible data layout that replaces partitioning and ZORDER. It improves data skipping for filters on the clustering keys.
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE TABLE sales.events (event_id BIGINT, customer_id STRING, event_date DATE)
+CLUSTER BY (customer_id, event_date);
+
+ALTER TABLE sales.events CLUSTER BY (event_date);   -- change keys
+ALTER TABLE sales.events CLUSTER BY NONE;           -- remove clustering
+CREATE TABLE sales.auto_events (event_id BIGINT, customer_id STRING)
+CLUSTER BY AUTO;                                    -- Databricks picks the keys
+
+OPTIMIZE sales.events;        -- incremental: clusters only what is needed
+OPTIMIZE sales.events FULL;   -- reclusters EVERYTHING (after changing keys)
+```
+
+- Up to **4 keys**. Changing the keys **does not rewrite** existing data: new data uses the new keys, and `OPTIMIZE ... FULL` reclusters everything.
+- It **cannot be combined** with partitioning or ZORDER on the same table.
+- `CLUSTER BY AUTO` picks and changes the keys based on real queries. It requires **predictive optimization** and a Unity Catalog managed table.
+- It is the answer when filter keys change over time or you have a high-cardinality or small-partition problem.
+
+### Predictive optimization
+
+Runs **OPTIMIZE, VACUUM and ANALYZE** automatically on Unity Catalog **managed** tables. It does not apply to external tables. It is **on by default** and is controlled at the catalog, schema or table level. It is billed as serverless jobs compute. If you have it enabled, **turn off** your scheduled OPTIMIZE and VACUUM jobs.
+
+<p class="code-label">SQL</p>
+
+```sql
+ALTER SCHEMA main.sales ENABLE PREDICTIVE OPTIMIZATION;
+ALTER TABLE main.sales.events DISABLE PREDICTIVE OPTIMIZATION;
+ALTER CATALOG main INHERIT PREDICTIVE OPTIMIZATION;
+```
+
+| If they ask for… | Pick |
+|---|---|
+| Automatic OPTIMIZE and VACUUM maintenance on managed tables without scheduling jobs | **Predictive optimization** |
+| Filters on columns that change, and avoiding partitions | **Liquid Clustering** |
+| Have Databricks choose the clustering keys | `CLUSTER BY AUTO` (with predictive optimization) |
+| Automatic maintenance on an **external** table | Not applicable: schedule OPTIMIZE yourself, or convert it to managed |
+
+<Trap title="Exam trap">
+Predictive optimization does not run on external tables and does not do ZORDER. And `CLUSTER BY` together with `PARTITIONED BY` or `ZORDER` on the same table is a distractor: they are not compatible.
+</Trap>
+
+## 5. Diagnosis: cluster will not start, libraries and OOM
+
+### The cluster will not start (classic)
+
+| Typical cause | Where you see it | What you do |
+|---|---|---|
+| No cloud capacity or quota, instance not available | Cluster **event log** | Another instance type or zone, request quota |
+| **Init script** that fails | Event log and init script logs | Fix the script (the cluster does not start if the script fails) |
+| Misconfigured network or VPC | Event log | Check subnets, security groups and internet egress |
+
+### Library conflicts
+
+- **Cluster** libraries and libraries installed with `%pip` in the notebook (notebook scope) can clash. Pin versions (`pkg==x.y`) and avoid installing the same thing both ways.
+- After `%pip install`, restart Python with `dbutils.library.restartPython()`.
+- On **serverless** there are no cluster libraries: use **environments** or `%pip` in the notebook.
+
+### Out of memory: driver or executor
+
+| Where | Typical causes | Fix |
+|---|---|---|
+| **Driver** | `collect()` or `toPandas()` of a large result, broadcast of a large table | Aggregate in Spark before pulling data, `limit`, do not broadcast large tables, bigger driver |
+| **Executor** | Skew, huge partitions, heavy spill | More partitions, fix the skew, instances with more memory per task |
+
+<Trap title="Exam trap">
+If the error happens right when you call `toPandas()` or `collect()`, the memory that ran out is the **driver's**. Adding workers or partitions does not help.
+</Trap>
+
+<HandsOn id="dea-m6" title="Hands-on minimum" note="Tasks under 30 min on Databricks Free Edition (the default catalog there is workspace). Check them off as you do them.">
+- Create a two-task job where the second depends on the first, make the first fail on purpose and see how the second looks in the DAG. Then use Repair run.
+- Run the job five times and check the matrix on the Runs tab. Change the data volume in one run and find the tallest bar.
+- Query `system.lakeflow.job_run_timeline` (if your workspace exposes it) and compute the average duration per day.
+- Create a table with `CLUSTER BY (col)`, insert data, run `OPTIMIZE` and check `DESCRIBE DETAIL` to see the clustering columns. Change them with `ALTER TABLE ... CLUSTER BY`.
+- Run a query with a `JOIN` and open its query profile, since Free Edition is serverless and has no Spark UI.
+</HandsOn>
+
+## Cheat sheet
+
+| If you see or need… | Fact |
+|---|---|
+| Compare run durations | Runs tab (matrix) or `system.lakeflow.job_run_timeline` |
+| Downstream task did not run | Upstream failed (something failed before) / Excluded (its Run if was not met) |
+| Skew in the Spark UI | Max ≥ 50% above the 75th percentile in Summary Metrics |
+| Spill | Spill statistics at the top of the stage |
+| AQE and skew | Shuffle joins only |
+| Skewed groupBy | Salting |
+| Serverless has no Spark UI | Query profile |
+| Change clustering keys | `ALTER TABLE t CLUSTER BY (c)` (no rewrite; `OPTIMIZE FULL` reclusters) |
+| Remove clustering | `ALTER TABLE t CLUSTER BY NONE` |
+| Automatic maintenance | Predictive optimization (managed, on by default) |
+| OOM on `collect()` / `toPandas()` | Driver |

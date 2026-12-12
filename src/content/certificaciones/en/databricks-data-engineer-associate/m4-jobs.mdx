@@ -1,0 +1,210 @@
+---
+cert: databricks-data-engineer-associate
+module: m4-jobs
+title: Working with Lakeflow Jobs
+minutes: 20
+updated: 2026-12-11
+---
+
+<Key title="In 60 seconds">
+- **A job is a DAG of tasks.** Each task has `depends_on` and a **Run if** condition. The default is **All succeeded**.
+- **Run if** decides whether a task runs. When it is not met, **All succeeded**, **At least one succeeded** and **None failed** leave the task **Upstream failed**; **At least one failed** and **All failed** leave it **Excluded**. **All done** always runs.
+- **Flow control:** per-task retries (`max_retries`), **If/else condition** to branch and **For each** to loop over an array.
+- **Passing data between tasks:** task values (`dbutils.jobs.taskValues.set`) and dynamic references such as `{{tasks.ingest.values.rows}}`. Job parameters are read with `{{job.parameters.name}}`.
+- **Triggers:** scheduled (cron), **file arrival**, **table update**, continuous and manual. The two data-driven ones react to an event and avoid empty runs.
+- **Timeout stops the task** (it ends **Timed Out**). The **duration warning** only notifies.
+- **Repair run** re-runs only the tasks that failed and their dependents, not the whole job.
+</Key>
+
+## 1. Flow control: retries, If/else, For each and Run if
+
+### Retries
+
+- They are set **per task** (Retries → Add). In the API: `max_retries` (default 0; `-1` means infinite), `min_retry_interval_millis` and `retry_on_timeout` (default `false`).
+- If you set both **Timeout** and **Retries**, the timeout applies to **each attempt**, not to the total.
+- They help with transient failures (an API that returns 503, a cluster that is slow to start). They do not fix a bug in your code.
+
+### Run if: when a task runs
+
+| Run if (API) | Runs when… | If not met |
+|---|---|---|
+| **All succeeded** (`ALL_SUCCESS`, default) | all dependencies succeeded | **Upstream failed** |
+| **At least one succeeded** (`AT_LEAST_ONE_SUCCESS`) | at least one succeeded | **Upstream failed** |
+| **None failed** (`NONE_FAILED`) | none failed and at least one ran | **Upstream failed** |
+| **All done** (`ALL_DONE`) | all finished, whatever the result | n/a (always runs) |
+| **At least one failed** (`AT_LEAST_ONE_FAILED`) | at least one failed | **Excluded** |
+| **All failed** (`ALL_FAILED`) | all failed | **Excluded** |
+
+- An **Excluded** task counts as successful for its dependents. If all of a task's dependencies are Excluded, it ends up Excluded too, and that propagates down the chain.
+- An **Upstream failed** task counts as failed. That is why an alert task with **At least one failed** does run even when its direct dependency ended Upstream failed.
+
+<Trap title="Exam trap">
+**All done** is the answer for "cleanup or notification that must always run". **At least one failed** is for alerting only when something failed. If everything succeeds, that task ends **Excluded**, not Failed.
+</Trap>
+
+### If/else condition
+
+- It evaluates an expression with `==`, `!=`, `>`, `>=`, `<`, `<=`. The `==` and `!=` operators compare strings. The relational ones compare numbers.
+- Operands can be `{{job.parameters.<name>}}`, task parameters or `{{tasks.<task>.values.<key>}}`.
+- It has two branches: dependent tasks are linked to the `true` or `false` outcome (in the UI they show up as `<task> (true)` and `<task> (false)`).
+
+### For each
+
+- **Inputs** is a JSON array or a dynamic reference. The nested task receives each element as `{{input}}` (or `{{input.<key>}}` for objects).
+- **Concurrency** is 1 by default, so iterations run **one after another**. Raise it to run them in parallel.
+- You cannot repair individual iterations.
+
+<p class="code-label">YAML</p>
+
+```yaml
+tasks:
+  - task_key: check_rows
+    condition_task:
+      op: GREATER_THAN
+      left: "{{tasks.ingest.values.row_count}}"
+      right: "0"
+  - task_key: transform
+    depends_on:
+      - task_key: check_rows
+        outcome: "true"
+    notebook_task:
+      notebook_path: ../src/transform
+  - task_key: per_region
+    depends_on:
+      - task_key: transform
+    for_each_task:
+      inputs: '["emea", "apac", "latam"]'
+      concurrency: 3
+      task:
+        task_key: per_region_iter
+        notebook_task:
+          notebook_path: ../src/load_region
+          base_parameters:
+            region: "{{input}}"
+```
+
+## 2. Common tasks, the DAG and passing values
+
+| Task | What it is for | Exam detail |
+|---|---|---|
+| **Notebook** | Python, SQL or Scala code in a notebook | Receives parameters as widgets |
+| **SQL** | A query, a file or an alert on a SQL warehouse | You pick the warehouse; no cluster |
+| **Dashboard** | Refreshes an AI/BI dashboard and sends a snapshot to subscribers | Goes after the task that updates the data |
+| **Pipeline** | Starts a pipeline update (Lakeflow Spark Declarative Pipelines, formerly DLT) | It is a task of the job; the pipeline is defined separately |
+| **If/else condition** and **For each** | Branch and loop | If/else needs no cluster |
+
+Jobs also support Python script, Python wheel, dbt, Run Job, JAR and Spark Submit. The full orchestration (ingestion → transformation → dashboard) is built with **dependencies**: Databricks runs in parallel everything that does not depend on each other.
+
+### Task values, dynamic references and parameters
+
+<p class="code-label">Python</p>
+
+```python
+# Task "ingest" (Python notebook)
+dbutils.jobs.taskValues.set(key="row_count", value=1250)
+
+# Another task, in code (debugValue is only used when you run the notebook by hand)
+n = dbutils.jobs.taskValues.get(taskKey="ingest", key="row_count", debugValue=0)
+```
+
+- `taskValues.set` is only available in Python notebooks and the value must be JSON of up to 48 KiB.
+- The docs recommend reading it with the **dynamic reference** `{{tasks.ingest.values.row_count}}` in task parameters and conditions.
+- Other useful references: `{{job.id}}`, `{{job.run_id}}`, `{{job.parameters.<name>}}`, `{{job.trigger.type}}`, `{{task.name}}`, `{{tasks.<task>.result_state}}`. The old `{{job_id}}` and `{{run_id}}` are deprecated.
+- **Job parameters** apply to all tasks in the job and can be overridden on each run.
+
+<Trap title="Exam trap">
+Task values go **between tasks of the same run**. They do not work for passing data to another job or to a future run: use a table for that.
+</Trap>
+
+## 3. Triggers, concurrency, timeouts and repair
+
+| Trigger | Fires when… | Exam notes |
+|---|---|---|
+| **Scheduled** | the cron (Quartz) or interval is reached | Use it when the time matters more than the data |
+| **File arrival** | files land in a UC external location or volume | Checks roughly every minute; no wildcards |
+| **Table update** | UC tables are updated | **All tables are updated** or **Any table is updated**; up to 25 tables |
+| **Continuous** | always: keeps one run active and restarts it when it ends | For 24/7 streaming |
+| **Manual** (None) | you start it, or the API does | |
+
+- **File arrival, advanced options** (minimum 60 s): **Minimum time between triggers in seconds** limits the frequency (at most one run per interval) and **Wait after last change in seconds** waits for a burst of files to finish before starting (each new file resets the clock). This is the fix for batches that arrive file by file.
+- **Table update:** the job's user or service principal needs `SELECT` on the tables plus `USE CATALOG` and `USE SCHEMA`. With more than 10 tables you need file events.
+- **Max concurrent runs:** default 1. With **queueing** on (the default for jobs created from the UI), a run that arrives while another is running waits in the queue (up to 48 hours) instead of being skipped.
+
+<p class="code-label">YAML</p>
+
+```yaml
+resources:
+  jobs:
+    orders_job:
+      name: orders_job
+      max_concurrent_runs: 1
+      trigger:
+        file_arrival:
+          url: /Volumes/main/raw/landing/orders/
+          min_time_between_triggers_seconds: 900
+          wait_after_last_change_seconds: 60
+      tasks:
+        - task_key: ingest
+          timeout_seconds: 3600
+          max_retries: 2
+          notebook_task:
+            notebook_path: ../src/ingest
+```
+
+### Timeout vs duration warning
+
+| Setting | What it does | State or event |
+|---|---|---|
+| **Timeout** (`timeout_seconds`) | **Stops** the task or job when it expires | Run ends **Timed Out** |
+| **Metric thresholds → Run duration → Warning** | Only **notifies**, the run keeps going | `on_duration_warning_threshold_exceeded` |
+
+<Trap title="Exam trap">
+If the scenario says "notify but do not cut it off", the answer is the **duration warning**. If it says "it cannot run longer than X hours", it is the **timeout**. A run that ended **Timed Out** is fixed by raising the timeout or the expected duration, or by investigating why it takes longer.
+</Trap>
+
+### Repair run
+
+In **Job run details**, the **Repair run** button re-runs the tasks that did not succeed **and their dependents**. Tasks that already succeeded are not repeated. You can pass new parameters, which override the previous ones.
+
+## 4. Time vs data: how to decide
+
+| If they ask for… | Pick |
+|---|---|
+| Run at a fixed time because of a business SLA (report at 6 am) | **Scheduled** with cron |
+| Process when files land in a volume or external location, without polling | **File arrival** |
+| Files that arrive in bursts and you want one run per batch | **File arrival** + **Wait after last change** |
+| Limit to one run every X minutes even if many files arrive | **File arrival** + **Minimum time between triggers** |
+| Run when another team updates a UC table | **Table update** |
+| Wait for two tables to be updated before running | **Table update** with **All tables are updated** |
+| React to any of several tables | **Table update** with **Any table is updated** |
+| 24/7 streaming that restarts by itself | **Continuous** |
+| One-off or test run | **Manual** (Run now) |
+
+<Tip title="Why not a cron every 5 minutes">
+A frequent cron runs even when there is no new data (it burns compute) and can still wait almost 5 minutes with data ready. A data trigger runs only when there is something to process and with almost no wait.
+</Tip>
+
+<HandsOn id="dea-m4" title="Hands-on minimum" note="Tasks under 30 min in Databricks Free Edition (its default catalog is workspace). Tick them off as you go.">
+- Create a job with three notebook tasks (`ingest` → `transform` → `report`). In `ingest`, publish a task value with `dbutils.jobs.taskValues.set`.
+- Add an **If/else condition** task with `{{tasks.ingest.values.row_count}} > 0` and hang `transform` off the true branch. Run it with the value 0 and see what is left unexecuted.
+- Create a **For each** task with inputs `["a","b","c"]` and concurrency 1, then 3. Compare the iteration times.
+- Make a task fail on purpose and watch the next one end **Upstream failed**. Add an alert task with Run if **At least one failed** and a cleanup task with **All done**. Run with and without the failure and notice when the alert ends **Excluded**. Then fix the code and use **Repair run**.
+- Set up a **File arrival** trigger on a volume, upload two files and check the run. If your account does not allow it, keep the **Scheduled** trigger and write down what would change.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Use |
+|---|---|
+| Cleanup that always runs | Run if **All done** |
+| Alert only if something failed | Run if **At least one failed** (if nothing failed it ends **Excluded**) |
+| Branch on a value | **If/else condition** with `{{tasks.<t>.values.<k>}}` |
+| Loop over a list in parallel | **For each**, `concurrency` > 1 (default 1) |
+| Retry transient failures | `max_retries`, `min_retry_interval_millis` |
+| Cut off a hung task | **Timeout** (`timeout_seconds`) |
+| Only warn that it is slow | **Duration warning** |
+| Reprocess only what failed | **Repair run** |
+| Avoid overlapping runs | `max_concurrent_runs` = 1 + queueing |
+| File batches in a single run | File arrival + **Wait after last change** |
+| Two tables ready before running | Table update + **All tables are updated** |
+| Always-on streaming | **Continuous** |
