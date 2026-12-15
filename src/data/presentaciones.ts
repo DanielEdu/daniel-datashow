@@ -24,6 +24,18 @@ export const CATEGORIAS: Record<Categoria, { es: string; en: string }> = {
 
 export const PRESENTACIONES: Presentacion[] = [
 	{
+		slug: 'databricks-ai-platform',
+		titulo: 'Data + AI Platform: la IA en Databricks',
+		descripcion: {
+			es: 'La IA en Databricks explicada sin tecnicismos y con ejemplos: qué se puede hacer, la familia Genie, qué modelos se pueden usar, si tus datos están seguros, cuánto cuesta, cómo ponerle presupuesto, qué se necesita, los obstáculos más comunes y cómo empezar.',
+			en: 'AI in Databricks explained in plain language with examples: what you can do, the Genie family, which models you can use, whether your data is safe, what it costs, how to set budgets, what you need, the most common obstacles and how to start.',
+		},
+		categoria: 'databricks',
+		fecha: '2026-12-15',
+		tags: ['IA', 'Genie', 'Seguridad', 'Costos'],
+		slides: 17,
+	},
+	{
 		slug: 'databricks-data-engineer-associate',
 		titulo: 'Data Engineer Associate: guía de repaso',
 		descripcion: {

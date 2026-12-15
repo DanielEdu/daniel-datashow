@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data + AI Platform · IA en Databricks</title>
+<!-- v1.1 · creado 15-dic-2026 · Daniel Portugal · Data Wizard / Daniel Datashow
+     IA en la Databricks Data + AI Platform, para público de negocio: cómo se usa, Genie, modelos, seguridad, costos,
+     presupuestos, requisitos, obstáculos y cómo empezar. Ejemplo hipotético recurrente: Tiendas Quipu.
+     v1.1 (15-dic-2026): reescrito en lenguaje no técnico; solo iconografía oficial.
+     Íconos de producto: SVG originales de databricks.com (assets/icons/, mapeo slug→URL del catálogo
+       oieduardorabelo.github.io/databricks-architecture-icons/catalog.json), descargados 15-dic-2026.
+     Logos de proveedores de modelos: vectores de Simple Icons v13 (assets/vendor/), reproducción de las marcas originales.
+     Pilares Context · Control · Cost · Choice: vectorizados a partir del arte del Data + AI Summit 2026.
+     Seguridad: docs.databricks.com/aws/en/machine-learning/foundation-model-apis/compliance (sin entrenamiento en cuentas de pago; retención ≤30 días para abuso).
+     Precios de lista US East consultados 17-nov-2026 (databricks.com/product/pricing). Genie gratis para personas hasta 31-ene-2027.
+     Estados GA/Preview/Beta: vault voult_databricks, servicios-ai-agentes.md (nov-2026).
+     Navegación: ← → / espacio · R repite la animación · F pantalla completa -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;800&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="deck.css?v=1.1">
+<style>
+  span[data-icon] > svg, div[data-icon] > svg { width: 100%; height: 100%; display: block; }
+  .pp { width: 110px; } .pp svg { width: 100%; height: auto; display: block; }
+  .pp.sm { width: 84px; } .pp.lg { width: 150px; } .pp.xl { width: 200px; }
+  @keyframes truck { 0% { transform: translateX(-130px); } 100% { transform: translateX(380px); } }
+  @keyframes pump  { 0%,100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+  @keyframes cart  { 0%,100% { transform: translateX(0); } 50% { transform: translateX(40px); } }
+  @keyframes mask-on { 0%,30% { opacity: 0; } 40%,100% { opacity: 1; } }
+  @keyframes approve { 0%,35% { opacity: 0; transform: scale(.6); } 45%,100% { opacity: 1; transform: none; } }
+  @keyframes hide-on-approve { 0%,35% { opacity: 1; } 45%,100% { opacity: 0; } }
+  @property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  @keyframes count { from { --n: 0; } to { --n: var(--to); } }
+  @keyframes taxi-road  { 0% { transform: translateX(0); } 66%,100% { transform: translateX(-640px); } }
+  @keyframes taxi-city  { 0% { transform: translateX(0); } 66%,100% { transform: translateX(-420px); } }
+  @keyframes taxi-wheel { 0% { transform: rotate(0); } 66%,100% { transform: rotate(1440deg); } }
+  @keyframes taxi-bob   { 0%,8%,16%,24%,32%,40%,48%,56%,64% { transform: translateY(0); } 4%,12%,20%,28%,36%,44%,52%,60% { transform: translateY(-3px); } 66%,100% { transform: translateY(2px); } }
+  @keyframes taxi-meter { 0% { --n: 0; } 66%,100% { --n: 420; } }
+  @keyframes taxi-on    { 0%,64% { opacity: 1; } 67%,97% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes taxi-off   { 0%,64% { opacity: 0; } 67%,97% { opacity: 1; } 100% { opacity: 0; } }
+  .meter { counter-reset: n var(--n); } .meter::after { content: counter(n); }
+  .counter { counter-reset: n var(--n); }
+  .counter::after { content: counter(n); }
+  .slide.active .counter { animation: count 3s var(--ease) var(--d, 0s) both; }
+  .ic { display: inline-block; flex: none; }
+  .li { display: flex; gap: 16px; align-items: flex-start; }
+  .li .ic { width: 34px; height: 34px; margin-top: 2px; }
+  .li p { font-size: 22px; line-height: 1.38; }
+  .mock { background: #fff; border-radius: 30px; box-shadow: var(--shadow-lg); overflow: hidden; }
+  .mock-bar { height: 66px; background: var(--navy); display: flex; align-items: center; gap: 14px; padding: 0 26px; color: #fff; }
+  .mock-bar .dots { display: flex; gap: 8px; } .mock-bar .dots i { width: 12px; height: 12px; border-radius: 50%; background: #4A6670; display: block; }
+  .mock-bar .ttl { font: 700 22px "DM Sans"; } .mock-bar .meta { margin-left: auto; font: 500 16px "DM Mono"; color: #A9BCC2; }
+  .code { font: 500 22px/1.6 "DM Mono"; color: var(--navy); }
+  .code .k { color: var(--blue); font-weight: 700; } .code .s { color: #00744F; } .code .n { color: #B3200F; }
+  .kpi { background: var(--oat); border-radius: 18px; padding: 16px 20px; }
+  .kpi .tag { font-size: 15px; } .kpi b { font: 800 40px "DM Sans"; display: block; margin-top: 4px; }
+  .step-n { width: 52px; height: 52px; border-radius: 50%; color: #fff; display: grid; place-items: center; font: 800 24px "DM Sans"; flex: none; }
+  .gl h3 { font-size: 27px; } .gl p { font-size: 19px; line-height: 1.35; margin-top: 8px; } .gl .tag { font-size: 14px; }
+  .box-t { width: 100%; border-collapse: collapse; font-size: 20px; }
+  .box-t th { color: var(--muted); font-size: 16px; text-align: left; padding: 8px 0; font-weight: 600; }
+  .box-t td { padding: 10px 0; border-top: 1px solid var(--oat3); }
+  .big-li .li p { font-size: 25px; } .big-li .li .ic { width: 38px; height: 38px; } .big-li .col { gap: 26px !important; }
+  .ex-tag { font: 500 15px "DM Mono"; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .pil { width: 250px; height: 250px; border-radius: 30px; background: #FF5F46; box-shadow: 0 22px 40px rgba(255,54,33,.25);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #fff; }
+  .pil b { color: #fff; font: 800 34px "DM Sans"; letter-spacing: -.01em; }
+  .pil svg { width: 104px; height: 104px; display: block; }
+  .pil.sm { width: 92px; height: 92px; border-radius: 22px; box-shadow: none; } .pil.sm svg { width: 54px; height: 54px; }
+  .pil.xs { width: 84px; height: 84px; border-radius: 20px; } .pil.xs svg { width: 48px; height: 48px; }
+  .ico { width: 52px; height: 52px; display: block; flex: none; object-fit: contain; } .ico.lg { width: 64px; height: 64px; }
+  .li p { font-size: 23px; }
+  .exbox { position: absolute; left: 32px; right: 32px; bottom: 30px; background: var(--oat); border-radius: 16px; padding: 16px 20px; }
+  .exbox p { font-size: 20px; margin-top: 6px; color: var(--navy); line-height: 1.4; }
+  .slide.oat2 .exbox { background: #F4F2EE; }
+  .logo-card { display: flex; align-items: center; gap: 16px; padding: 20px 28px; }
+  .logo-card b { font-size: 27px; display: block; } .logo-card small { font: 500 16px "DM Mono"; color: var(--muted); }
+  .fam-mini { display: flex; align-items: center; gap: 10px; font-size: 19px; flex-wrap: wrap; } .fam-mini b { font-size: 22px; } .fam-mini span:last-child { color: var(--ink2); width: 100%; }
+  .gbar { display: grid; grid-template-columns: 190px 1fr 70px; align-items: center; gap: 14px; font-size: 20px; }
+  .gbar i { display: block; height: 22px; border-radius: 8px; background: #FF3621; transform-origin: left center; } .gbar b { color: #B3200F; text-align: right; }
+  .qa { display: flex; gap: 20px; padding: 26px 30px; height: 220px; } .qa h3 { font-size: 26px; } .qa p { font-size: 21px; margin-top: 8px; }
+  .t-green { color: #00744F; }
+  .orb { width: 112px; height: 112px; margin: 0 auto; border-radius: 30px; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; }
+  .orb img { width: 62px; height: 62px; }
+  .orb.sm { width: 92px; height: 92px; border-radius: 24px; } .orb.sm img { width: 52px; height: 52px; }
+  .orb-l { margin-top: 10px; font: 600 19px "DM Sans"; color: var(--navy); white-space: nowrap; }
+  .prow .bubble { position: relative; }
+  .bubble.wrap { white-space: normal; }
+  .prow { position: absolute; left: 0; right: 0; height: 250px; display: grid; grid-template-columns: 430px 380px 90px 1fr; align-items: center; gap: 30px; }
+  .who { display: flex; align-items: center; gap: 18px; } .who b { font-size: 28px; display: block; } .who small { font-size: 19px; color: var(--ink2); }
+  .ans { padding: 22px 28px; display: flex; flex-direction: column; gap: 4px; } .ans b { font: 800 46px "DM Sans"; color: var(--navy); } .ans small { font-size: 19px; color: var(--ink2); }
+  .price { font: 800 64px/1 "DM Sans"; color: #00A972; margin-top: 18px; } .price span { font-size: 26px; color: var(--muted); font-weight: 600; }
+  .pnote { font: 500 16px "DM Mono"; color: var(--muted); margin-top: 8px; }
+  .bud { display: grid; grid-template-columns: 230px 1fr 170px; align-items: center; gap: 20px; font-size: 22px; }
+  .bud .track { position: relative; height: 26px; background: var(--oat2); border-radius: 10px; }
+  .bud .track i { display: block; height: 100%; border-radius: 10px; transform-origin: left center; }
+  .bud .track em { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--navy); }
+  .bud b { font-size: 24px; text-align: right; } .bud small { font-size: 17px; color: var(--muted); font-weight: 500; }
+  .req { display: grid; grid-template-columns: 52px 560px 1fr; align-items: center; gap: 24px; padding: 18px 28px; }
+  .req b { font-size: 25px; color: var(--navy); } .req p { font-size: 21px; }
+  .ob { background: #233F48; border-radius: 22px; padding: 26px 28px; height: 290px; }
+  .ob h3 { color: #fff; font-size: 26px; margin-top: 10px; } .ob p { font-size: 19px; color: #A9BCC2; margin-top: 8px; line-height: 1.4; }
+  .ob .fix { margin-top: 14px; padding-top: 12px; border-top: 1px solid #36555F; color: #E5ECEE; }
+  .ob .fix b { color: #FFAB00; }
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+
+<!-- ================================================================ 01 PORTADA -->
+<section class="slide no-foot" data-wipe="#FF3621">
+  <div class="a" data-fx="down" style="--d:.1s;position:absolute;left:120px;top:62px;display:flex;align-items:center;gap:26px"><span data-tpt style="--h:50px"></span><img src="assets/datawizard-logo.png" alt="Data Wizard" style="height:54px"></div>
+  <img class="a" data-fx="down" style="--d:.2s;position:absolute;right:120px;top:90px;height:40px" src="assets/databricks-wordmark.png" alt="Databricks">
+  <div style="position:absolute;left:120px;top:230px;width:900px">
+    <div class="kicker a" style="--d:.3s">Databricks · IA explicada sin tecnicismos</div>
+    <h1 class="a" data-fx="blur" style="--d:.45s;margin-top:28px;font-size:136px">Data <span class="t-lava">+</span> AI<br>Platform</h1>
+    <p class="lead a" style="--d:.8s;margin-top:34px;width:880px">Qué puedes hacer con IA en Databricks, cuánto cuesta, si tus datos están seguros y cómo empezar. Con ejemplos.</p>
+    <div class="a" style="--d:1.1s;margin-top:56px;display:flex;align-items:center;gap:22px">
+      <div class="pp sm" data-person="style:short;shirt:#1B3139;prop:wave;skin:1"></div>
+      <div><div style="font-size:30px;font-weight:700">Daniel Portugal</div><div style="font-size:23px;color:var(--ink2)">Field Engineering Leader · Talento Para Ti</div><div style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:21px;color:var(--ink2)"><span>Fundador de <b>Data Wizard</b></span><span style="color:var(--oat3);margin:0 4px">|</span><img src="assets/youtube-logo.svg" alt="YouTube" style="height:22px;display:block"><span data-si="tiktok" style="--s:22px;--c:#0B0B0B"></span><b>Daniel Datashow</b></div></div>
+    </div>
+  </div>
+  <svg class="abs" style="left:1060px;top:170px;width:780px;height:780px" viewBox="0 0 780 780">
+    <circle cx="390" cy="390" r="340" fill="#EEEDE9"/>
+    <g class="loop spin" style="animation-duration:40s"><circle cx="390" cy="390" r="310" fill="none" stroke="#D9D3C7" stroke-width="3" stroke-dasharray="4 14"/></g>
+    <g class="loop float"><circle cx="680" cy="130" r="10" fill="#2272B4"/></g>
+    <g class="loop float2"><circle cx="90" cy="640" r="12" fill="#00A972"/></g>
+    <g class="loop float"><rect x="690" y="650" width="18" height="18" rx="4" fill="#FFAB00"/></g>
+    <g class="loop float2"><rect x="70" y="150" width="16" height="16" rx="4" fill="#6B5FD6"/></g>
+  </svg>
+  <svg class="abs a" data-fx="fade" style="--d:.5s;left:1060px;top:170px;width:780px;height:780px;pointer-events:none" viewBox="0 0 780 780"><g stroke="#E4B8AE" stroke-width="3" stroke-dasharray="3 12" stroke-linecap="round" class="loop march"><line x1="390" y1="260" x2="390" y2="185"/><line x1="502" y1="325" x2="567" y2="287"/><line x1="502" y1="455" x2="567" y2="493"/><line x1="390" y1="520" x2="390" y2="595"/><line x1="278" y1="455" x2="213" y2="493"/><line x1="278" y1="325" x2="213" y2="287"/></g></svg>
+  <div class="abs a" data-fx="pop" style="--d:.45s;left:1330px;top:440px;width:240px;height:240px;border-radius:50%;background:#fff;box-shadow:0 26px 60px rgba(255,54,33,.22);display:grid;place-items:center"><img src="assets/icons/databricks.svg" alt="Databricks" style="width:118px;height:118px"></div>
+  <div class="abs a" data-fx="pop" style="--d:0.70s;left:1384px;top:219px;width:132px;text-align:center"><div class="orb loop float2"><img src="assets/icons/genie-one.svg" alt=""></div><div class="orb-l">Genie One</div></div>
+  <div class="abs a" data-fx="pop" style="--d:0.82s;left:1622px;top:356px;width:132px;text-align:center"><div class="orb loop float"><img src="assets/icons/genie-agents.svg" alt=""></div><div class="orb-l">Genie Agents</div></div>
+  <div class="abs a" data-fx="pop" style="--d:0.94s;left:1622px;top:632px;width:132px;text-align:center"><div class="orb loop float2"><img src="assets/icons/genie-code.svg" alt=""></div><div class="orb-l">Genie Code</div></div>
+  <div class="abs a" data-fx="pop" style="--d:1.06s;left:1384px;top:769px;width:132px;text-align:center"><div class="orb loop float"><img src="assets/icons/agent-bricks.svg" alt=""></div><div class="orb-l">Agent Bricks</div></div>
+  <div class="abs a" data-fx="pop" style="--d:1.18s;left:1146px;top:632px;width:132px;text-align:center"><div class="orb loop float2"><img src="assets/icons/ai-search.svg" alt=""></div><div class="orb-l">AI Search</div></div>
+  <div class="abs a" data-fx="pop" style="--d:1.30s;left:1146px;top:356px;width:132px;text-align:center"><div class="orb loop float"><img src="assets/icons/model-serving.svg" alt=""></div><div class="orb-l">Modelos</div></div>
+  <div class="bubble wrap abs a" data-fx="pop" style="--d:1.6s;left:1180px;top:925px;display:flex;align-items:center;gap:12px;font-size:21px"><img src="assets/icons/genie.svg" alt="" style="width:34px;height:34px">«¿Qué tiendas vendieron menos esta semana?»</div>
+  <div class="a mono" data-fx="fade" style="--d:1.6s;position:absolute;left:120px;bottom:44px;font-size:17px;color:var(--muted)">usa ← → para avanzar · R repite la animación</div>
+</section>
+
+<!-- ================================================================ 02 PONENTE -->
+<section class="slide dark event-speaker" style="--acc:#63D7EE" data-wipe="#13224C">
+  <div class="kicker a">Sobre el ponente</div>
+  <div class="abs a" data-fx="pop" style="--d:.2s;left:120px;top:190px;width:480px;height:500px;border-radius:30px;padding:3px;background:linear-gradient(160deg,#2272B4,#6B5FD6)">
+    <img src="assets/daniel-portrait.webp" alt="Daniel Portugal" style="width:100%;height:100%;object-fit:cover;object-position:50% 20%;border-radius:28px;display:block">
+  </div>
+  <div style="position:absolute;left:680px;top:190px;width:1120px">
+    <h2 class="a" style="--d:.3s">Daniel Portugal Revilla</h2>
+    <div class="col" style="margin-top:26px;gap:14px">
+      <div class="a" data-fx="left" style="--d:.5s;display:flex;align-items:center;gap:18px;font-size:28px"><span data-tpt="dark" style="--h:46px"></span><span><b>Field Engineering Leader</b> en Talento Para Ti</span></div>
+      <div class="a" data-fx="left" style="--d:.65s;display:flex;align-items:center;gap:18px;font-size:28px"><img src="assets/datawizard-logo.png" alt="" style="height:46px"><span>Fundador de <b>Data Wizard</b> y <b>Data Engineering LATAM</b></span></div>
+      <div class="a" data-fx="left" style="--d:.8s;display:flex;align-items:center;gap:18px;font-size:28px"><img src="assets/youtube-logo.svg" alt="" style="height:34px"><span data-si="tiktok" style="--s:32px;--c:#fff"></span><span>Creador de <b>Daniel Datashow</b> en YouTube y TikTok</span></div>
+    </div>
+    <p class="a" style="--d:1s;margin-top:34px;width:1050px;font-size:27px">Ingeniero de datos con más de 9 años transformando datos en decisiones: arquitecturas lakehouse, streaming en tiempo real y plataformas como Databricks, Snowflake y BigQuery. Bachiller en Ingeniería de Sistemas por la UCSM, Arequipa.</p>
+    <div class="a" style="--d:1.4s;margin-top:36px;display:flex;gap:16px">
+      <span class="pill-btn" style="background:#0A66C2">in/danielportugalr</span><span class="pill-btn" style="background:#2E4C56">datawizard.tech</span><span class="pill-btn" style="background:#FF0000">@DanielDatashow</span>
+    </div>
+  </div>
+  <div class="a speaker-qr" style="--d:1.4s"><img src="assets/qr-linkedin.png" alt="QR de LinkedIn de Daniel Portugal"><div><span class="kicker">Sigamos conectados</span><p>Encuéntrame en LinkedIn</p><span class="mono">Daniel Portugal</span></div></div>
+</section>
+
+<!-- ================================================================ 03 EL PRACTICANTE -->
+<section class="slide" style="--acc:#FF3621" data-wipe="#FF3621">
+  <div class="kicker a">Para entender todo lo demás</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Un modelo de IA es un practicante brillante<br><span class="hl">que no conoce tu empresa</span></h2>
+  <div class="abs" style="left:120px;top:370px;width:700px;height:480px">
+    <div class="pp xl a" data-fx="up" style="--d:.4s;position:absolute;left:30px;top:110px" data-person="style:bun;shirt:#2272B4;prop:laptop;skin:2;hair:#1A1412"></div>
+    <div class="bubble wrap a" data-fx="pop" style="--d:.8s;position:absolute;left:250px;top:40px;width:420px;font-size:24px;line-height:1.4">Sé redactar, resumir, traducir y analizar textos…</div>
+    <div class="bubble wrap a" data-fx="pop" style="--d:1.2s;position:absolute;left:250px;top:200px;width:420px;font-size:24px;line-height:1.4;background:#FFF1EE">…pero no sé <b>cuánto vendió ayer</b> la tienda de Arequipa.</div>
+  </div>
+  <div class="abs col" style="left:900px;right:120px;top:350px;gap:18px">
+    <div class="tag a" style="--d:.5s">Lo que Databricks le pone alrededor</div>
+    <div class="card li a" data-fx="right" style="--d:.7s;padding:20px 26px;align-items:center"><img class="ico" src="assets/icons/unity-catalog.svg" alt=""><p><b>Acceso a tus datos</b>, solo a los que tiene permitido.</p></div>
+    <div class="card li a" data-fx="right" style="--d:.85s;padding:20px 26px;align-items:center"><img class="ico" src="assets/icons/ai-search.svg" alt=""><p><b>Tus documentos</b>: manuales, políticas y contratos, listos para consultar.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1s;padding:20px 26px;align-items:center"><img class="ico" src="assets/icons/system-tables.svg" alt=""><p><b>Un supervisor</b>: todo lo que hace queda registrado.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1.15s;padding:20px 26px;align-items:center"><img class="ico" src="assets/icons/unity-ai-gateway.svg" alt=""><p><b>Reglas y presupuesto</b> que no se puede saltar.</p></div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.5s;left:120px;top:880px"><div class="ex-tag">Ejemplo hipotético · Tiendas Quipu, cadena de 120 tiendas en Perú · lo usamos en todo el deck</div></div>
+</section>
+
+<!-- ================================================================ 04 LOS 4 PILARES -->
+<section class="slide oat2" style="--acc:#FF3621" data-wipe="#FF3621">
+  <div class="kicker a">Los 4 pilares de la IA en Databricks</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Cuatro preguntas que <span class="hl">todo negocio se hace</span></h2>
+  <div class="grid4 abs" style="left:120px;right:120px;top:320px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:.35s;height:420px;padding:32px 30px">
+      <div class="pil sm"><span data-pil="context"></span></div>
+      <h3 style="margin-top:22px;font-size:36px">Context</h3>
+      <p style="font-size:25px;margin-top:10px;color:var(--navy);font-weight:700">¿Entiende mi negocio?</p>
+      <p style="font-size:21px;margin-top:12px">Responde con <b>tus</b> ventas, clientes y documentos, no solo con lo que aprendió en internet.</p>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.5s;height:420px;padding:32px 30px">
+      <div class="pil sm"><span data-pil="control"></span></div>
+      <h3 style="margin-top:22px;font-size:36px">Control</h3>
+      <p style="font-size:25px;margin-top:10px;color:var(--navy);font-weight:700">¿Mis datos están seguros?</p>
+      <p style="font-size:21px;margin-top:12px">Cada persona y cada agente ve <b>solo lo que tiene permitido</b>, y todo queda registrado.</p>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.65s;height:420px;padding:32px 30px">
+      <div class="pil sm"><span data-pil="cost"></span></div>
+      <h3 style="margin-top:22px;font-size:36px">Cost</h3>
+      <p style="font-size:25px;margin-top:10px;color:var(--navy);font-weight:700">¿Cuánto me va a costar?</p>
+      <p style="font-size:21px;margin-top:12px">Pagas por lo que usas y le pones <b>presupuesto y tope</b> a cada equipo.</p>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.8s;height:420px;padding:32px 30px">
+      <div class="pil sm"><span data-pil="choice"></span></div>
+      <h3 style="margin-top:22px;font-size:36px">Choice</h3>
+      <p style="font-size:25px;margin-top:10px;color:var(--navy);font-weight:700">¿Me amarro a un proveedor?</p>
+      <p style="font-size:21px;margin-top:12px">Usas el modelo que prefieras y lo <b>cambias</b> cuando salga uno mejor o más barato.</p>
+    </div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.2s;left:120px;right:120px;top:790px"><p style="font-size:22px">Así presentó Databricks su plataforma de IA en el Data + AI Summit 2026. El resto del deck responde estas cuatro preguntas.</p></div>
+</section>
+
+<!-- ================================================================ 05 TRES FORMAS -->
+<section class="slide" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Cómo se trabaja con IA en Databricks</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Tres formas de usarla, <span class="hl">de menos a más</span></h2>
+  <div class="grid3 abs" style="left:120px;right:120px;top:320px;gap:26px">
+    <div class="card a" data-fx="up" style="--d:.4s;height:560px;padding:32px;border-top:8px solid #2272B4">
+      <div style="display:flex;align-items:center;gap:16px"><img class="ico lg" src="assets/icons/ai-functions.svg" alt=""><span class="step-n" style="background:#2272B4;width:44px;height:44px;font-size:20px">1</span></div>
+      <h3 style="margin-top:20px;font-size:32px">IA dentro de tus reportes</h3><div class="tag" style="margin-top:6px">AI Functions</div>
+      <p style="font-size:21px;margin-top:14px">El equipo de datos le pide a la IA que lea, clasifique o resuma miles de filas de una vez.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>Clasifica 50.000 reseñas en positivas, negativas o neutras y detecta de qué se queja la gente.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.55s;height:560px;padding:32px;border-top:8px solid #6B5FD6">
+      <div style="display:flex;align-items:center;gap:16px"><img class="ico lg" src="assets/icons/genie.svg" alt=""><span class="step-n" style="background:#6B5FD6;width:44px;height:44px;font-size:20px">2</span></div>
+      <h3 style="margin-top:20px;font-size:32px">Preguntarle a tus datos</h3><div class="tag" style="margin-top:6px">Genie</div>
+      <p style="font-size:21px;margin-top:14px">Cualquier persona pregunta en español y recibe la respuesta con números y gráficos.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>La gerente comercial escribe "¿qué tiendas vendieron menos esta semana?" y lo ve al instante.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.7s;height:560px;padding:32px;border-top:8px solid #FF3621">
+      <div style="display:flex;align-items:center;gap:16px"><img class="ico lg" src="assets/icons/agent-bricks.svg" alt=""><span class="step-n" style="background:#FF3621;width:44px;height:44px;font-size:20px">3</span></div>
+      <h3 style="margin-top:20px;font-size:32px">Agentes que hacen tareas</h3><div class="tag" style="margin-top:6px">Agent Bricks</div>
+      <p style="font-size:21px;margin-top:14px">La IA no solo responde: sigue pasos, consulta varias fuentes y deja el trabajo listo.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>Lee cada reclamo, revisa la política de devoluciones y deja la respuesta lista para que alguien la apruebe.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 06 FAMILIA GENIE -->
+<section class="slide oat2" style="--acc:#6B5FD6" data-wipe="#6B5FD6">
+  <div class="kicker a">La familia Genie</div>
+  <div class="a" style="--d:.15s;margin-top:20px;display:flex;align-items:center;gap:26px"><img src="assets/icons/genie.svg" alt="" style="width:84px;height:84px"><h2>La IA de Databricks <span class="hl">para quien no programa</span></h2></div>
+  <div class="grid3 abs" style="left:120px;right:120px;top:300px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:.4s;height:420px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/genie-one.svg" alt=""><h3 style="font-size:32px">Genie One</h3><span class="chip ga">GA</span></div>
+      <p style="font-size:21px;margin-top:16px">El chat de la empresa: pregunta sobre tus datos y también sobre Drive, SharePoint o Salesforce. Web y celular.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>La gerenta revisa desde el celular cuánto stock queda antes de una campaña.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.55s;height:420px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/genie-agents.svg" alt=""><h3 style="font-size:32px">Genie Agents</h3><span class="chip ga">GA</span></div>
+      <p style="font-size:21px;margin-top:16px">Un experto en un tema, armado una vez y compartido con todo un equipo. Se publica en Slack y Teams.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>"Ventas Quipu" responde a los 120 jefes de tienda dentro de Teams.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.7s;height:420px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/genie-code.svg" alt=""><h3 style="font-size:32px">Genie Code</h3><span class="chip ga">GA</span></div>
+      <p style="font-size:21px;margin-top:16px">Un compañero para el equipo de datos: escribe, explica y arregla código y procesos.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>Encuentra por qué el reporte de ventas no se actualizó y propone el arreglo.</p></div>
+    </div>
+  </div>
+  <div class="card abs a" data-fx="up" style="--d:1.1s;left:120px;right:120px;top:750px;padding:22px 30px;display:flex;align-items:center;gap:22px">
+    <div class="tag" style="flex:none">En camino</div>
+    <div class="fam-mini"><b>ZeroOps</b> <span class="chip pre">Preview</span><span>vigila los procesos y propone arreglos ya probados</span></div>
+    <div class="fam-mini"><b>Ontology</b> <span class="chip pre">Preview</span><span>aprende el significado de tu negocio</span></div>
+    <div class="fam-mini"><b>App Builder</b> <span class="chip beta">Private Preview</span><span>crea apps describiéndolas</span></div>
+  </div>
+</section>
+
+<!-- ================================================================ 07 GENIE EN ACCIÓN -->
+<section class="slide" style="--acc:#6B5FD6" data-wipe="#6B5FD6">
+  <div class="kicker a">Genie en acción</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Se pregunta como<br><span class="hl">a un colega</span></h2>
+  <div class="abs col" style="left:120px;top:420px;width:620px;gap:24px">
+    <div class="li a" data-fx="left" style="--d:.5s"><span class="step-n" style="background:#6B5FD6">1</span><p style="font-size:24px">Escribes en español, sin saber SQL ni dónde está cada tabla.</p></div>
+    <div class="li a" data-fx="left" style="--d:.7s"><span class="step-n" style="background:#2272B4">2</span><p style="font-size:24px">Responde con <b>números de tus tablas</b> y muestra de dónde salieron.</p></div>
+    <div class="li a" data-fx="left" style="--d:.9s"><span class="step-n" style="background:#00A972">3</span><p style="font-size:24px">Puedes seguir preguntando: "¿y frente al mes pasado?".</p></div>
+  </div>
+  <div class="mock abs a" data-fx="up" style="--d:.4s;left:820px;right:120px;top:250px">
+    <div class="mock-bar"><span class="dots"><i></i><i></i><i></i></span><img src="assets/icons/genie-one.svg" alt="" style="width:30px;height:30px"><span class="ttl">Genie One</span><span class="meta">Ejemplo hipotético · Quipu</span></div>
+    <div style="padding:28px 32px;display:flex;flex-direction:column;gap:18px">
+      <div class="a" data-fx="pop" style="--d:.9s;align-self:flex-end;background:#2272B4;color:#fff;border-radius:22px 22px 6px 22px;padding:16px 22px;font-size:23px;max-width:640px">¿Qué 3 tiendas vendieron menos esta semana frente a la anterior?</div>
+      <div class="a" data-fx="up" style="--d:1.5s;background:var(--oat);border-radius:22px 22px 22px 6px;padding:22px 26px;max-width:760px">
+        <div style="display:flex;align-items:center;gap:10px"><img src="assets/icons/genie.svg" alt="" style="width:30px;height:30px"><b style="font-size:21px">Genie</b></div>
+        <p style="font-size:21px;margin-top:10px">Estas tres tiendas tuvieron la mayor caída semanal:</p>
+        <div class="col" style="gap:12px;margin-top:14px">
+          <div class="gbar"><span>Arequipa Centro</span><i class="a" data-fx="growx" style="--d:1.9s;width:90%"></i><b>−18%</b></div>
+          <div class="gbar"><span>Cusco Plaza</span><i class="a" data-fx="growx" style="--d:2.05s;width:55%"></i><b>−11%</b></div>
+          <div class="gbar"><span>Tacna Sur</span><i class="a" data-fx="growx" style="--d:2.2s;width:35%"></i><b>−7%</b></div>
+        </div>
+        <p class="mono" style="font-size:16px;margin-top:14px;color:var(--muted)">Fuente: tabla ventas_diarias · Ver consulta</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 08 MODELOS -->
+<section class="slide oat2" style="--acc:#FF3621" data-wipe="#FF3621">
+  <div class="kicker a">Choice · qué modelos puedo usar</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Casi todos los conocidos.<br><span class="hl">Y los cambias cuando quieras</span></h2>
+  <div class="abs" style="left:120px;right:120px;top:400px;display:flex;gap:18px;flex-wrap:wrap">
+    <div class="card a logo-card" data-fx="pop" style="--d:.4s"><span class="si" style="--src:url(assets/vendor/anthropic.svg);--s:40px;--c:#191919"></span><div><b>Claude</b><small>Anthropic</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:.5s"><span class="si" style="--src:url(assets/vendor/openai.svg);--s:40px;--c:#0B0B0B"></span><div><b>GPT</b><small>OpenAI</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:.6s"><span class="si" style="--src:url(assets/vendor/googlegemini.svg);--s:40px;--c:#4285F4"></span><div><b>Gemini</b><small>Google</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:.7s"><span class="si" style="--src:url(assets/vendor/meta.svg);--s:40px;--c:#0467DF"></span><div><b>Llama</b><small>Meta</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:.8s"><div><b>Qwen</b><small>Alibaba</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:.9s"><div><b>Kimi</b><small>Moonshot AI</small></div></div>
+    <div class="card a logo-card" data-fx="pop" style="--d:1s"><div><b>Grok</b><small>xAI</small></div></div>
+  </div>
+  <div class="grid3 abs" style="left:120px;right:120px;top:580px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:1.2s;padding:26px 30px;height:280px"><img class="ico" src="assets/icons/model-serving.svg" alt=""><h3 style="font-size:27px;margin-top:12px">Listos para usar</h3><p style="font-size:21px;margin-top:8px">Databricks ya tiene modelos funcionando. No instalas nada y pagas por lo que usas.</p></div>
+    <div class="card a" data-fx="up" style="--d:1.35s;padding:26px 30px;height:280px"><img class="ico" src="assets/icons/unity-ai-gateway.svg" alt=""><h3 style="font-size:27px;margin-top:12px">Trae tu contrato</h3><p style="font-size:21px;margin-top:8px">Si ya pagas OpenAI, Anthropic o Google, lo conectas y Databricks lo controla igual.</p></div>
+    <div class="card a" data-fx="up" style="--d:1.5s;padding:26px 30px;height:280px"><div class="pil sm" style="width:56px;height:56px;border-radius:14px"><span data-pil="choice"></span></div><h3 style="font-size:27px;margin-top:12px">Uno para cada tarea</h3><p style="font-size:21px;margin-top:8px"><b>En Quipu:</b> un modelo económico clasifica reseñas; uno más capaz redacta respuestas.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================ 09 SEGURIDAD -->
+<section class="slide" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Control · seguridad</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">¿Mis datos están seguros?<br><span class="hl">Las preguntas de siempre</span></h2>
+  <div class="grid2 abs" style="left:120px;right:120px;top:400px;gap:24px">
+    <div class="card qa a" data-fx="up" style="--d:.4s"><img class="ico" src="assets/icons/enterprise-security.svg" alt=""><div><h3>¿Usan mis datos para entrenar modelos?</h3><p><b class="t-green">No.</b> En cuentas de pago, Databricks no usa tus preguntas ni sus respuestas para entrenar. Solo se guardan hasta 30 días, en tu región, para detectar abusos.</p></div></div>
+    <div class="card qa a" data-fx="up" style="--d:.55s"><img class="ico" src="assets/icons/unity-catalog.svg" alt=""><div><h3>¿La IA ve datos que yo no puedo ver?</h3><p><b class="t-green">No.</b> Usa los mismos permisos de Unity Catalog. Si no puedes ver los salarios, el agente que usas tampoco.</p></div></div>
+    <div class="card qa a" data-fx="up" style="--d:.7s"><img class="ico" src="assets/icons/system-tables.svg" alt=""><div><h3>¿Queda registro de lo que hace?</h3><p><b class="t-green">Sí.</b> Quién preguntó, qué datos se usaron y qué se respondió. Se puede auditar después.</p></div></div>
+    <div class="card qa a" data-fx="up" style="--d:.85s"><img class="ico" src="assets/icons/unity-ai-gateway.svg" alt=""><div><h3>¿Y si uso un modelo externo?</h3><p>El tráfico pasa por <b>Unity AI Gateway</b>, con reglas y filtros. Revisa también las condiciones de ese proveedor.</p></div></div>
+  </div>
+  <div class="abs a" data-fx="fade" style="--d:1.2s;left:120px;right:120px;top:900px"><p class="mono" style="font-size:16px;color:var(--muted)">Fuente: documentación oficial de Databricks, "Foundation Model APIs compliance and security".</p></div>
+</section>
+
+<!-- ================================================================ 10 PERMISOS EJEMPLO -->
+<section class="slide oat2" style="--acc:#00A972" data-wipe="#00A972">
+  <div class="kicker a">Control · un ejemplo</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Misma pregunta, <span class="hl">distinta respuesta</span></h2>
+  <div class="abs" style="left:120px;right:120px;top:330px;height:540px">
+    <div class="prow" style="top:0">
+      <div class="who a" data-fx="left" style="--d:.4s"><div class="pp lg" data-person="style:bun;shirt:#00A972;prop:laptop;skin:3;hair:#2A1A12"></div><div><b>Rosa</b><small>Jefa de tienda · Arequipa Centro</small></div></div>
+      <div class="bubble a" data-fx="pop" style="--d:.7s;font-size:24px">¿Cuánto vendimos ayer?</div>
+      <svg class="a" data-fx="fade" style="--d:1s" viewBox="0 0 90 40" width="90" height="40"><path d="M5 20H75M62 8l14 12-14 12" fill="none" stroke="#00A972" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="ans card a" data-fx="right" style="--d:1.2s"><span class="ex-tag">Ve solo su tienda</span><b>S/ 48.200</b><small>Arequipa Centro</small></div>
+    </div>
+    <div class="prow" style="top:280px">
+      <div class="who a" data-fx="left" style="--d:.6s"><div class="pp lg" data-person="style:short;shirt:#1B3139;prop:wave;skin:1"></div><div><b>Jorge</b><small>Gerente general</small></div></div>
+      <div class="bubble a" data-fx="pop" style="--d:.9s;font-size:24px">¿Cuánto vendimos ayer?</div>
+      <svg class="a" data-fx="fade" style="--d:1.2s" viewBox="0 0 90 40" width="90" height="40"><path d="M5 20H75M62 8l14 12-14 12" fill="none" stroke="#00A972" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="ans card a" data-fx="right" style="--d:1.4s"><span class="ex-tag">Ve toda la empresa</span><b>S/ 3,1 millones</b><small>Las 120 tiendas</small></div>
+    </div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.8s;left:120px;right:120px;top:880px;display:flex;align-items:center;gap:16px"><img src="assets/icons/unity-catalog.svg" alt="" style="width:44px;height:44px"><p style="font-size:23px">Nadie configuró nada especial para la IA: <b>usa los permisos que ya existen</b> en Unity Catalog. <span class="ex-tag" style="margin-left:8px">Ejemplo hipotético</span></p></div>
+</section>
+
+<!-- ================================================================ 11 COSTOS -->
+<section class="slide" style="--acc:#00A972" data-wipe="#00A972">
+  <div class="kicker a">Cost · cuánto cuesta</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Se paga por uso, <span class="hl">como la luz</span></h2>
+  <div class="grid3 abs" style="left:120px;right:120px;top:320px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:.4s;height:470px;padding:30px">
+      <div style="display:flex;align-items:center;gap:12px"><img class="ico" src="assets/icons/ai-functions.svg" alt=""><div class="tag">Uso del modelo</div></div>
+      <h3 style="font-size:27px;margin-top:16px">Clasificar 50.000 reseñas</h3>
+      <div class="price">≈ US$4</div><p class="pnote">una sola vez, con Llama 3.3 70B</p>
+      <p style="font-size:19px;margin-top:14px">Son unos 7,5 millones de tokens (pedacitos de texto) a US$0,50 el millón. Más unos minutos de cómputo.</p>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.55s;height:470px;padding:30px">
+      <div style="display:flex;align-items:center;gap:12px"><img class="ico" src="assets/icons/ai-search.svg" alt=""><div class="tag">Recurso encendido</div></div>
+      <h3 style="font-size:27px;margin-top:16px">Buscador de documentos</h3>
+      <div class="price">≈ US$200<span>/mes</span></div><p class="pnote">AI Search Standard, encendido todo el mes</p>
+      <p style="font-size:19px;margin-top:14px">Cobra por estar disponible, <b>aunque nadie lo consulte</b>. Es el costo que más sorprende.</p>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.7s;height:470px;padding:30px">
+      <div style="display:flex;align-items:center;gap:12px"><img class="ico" src="assets/icons/genie.svg" alt=""><div class="tag">Promoción</div></div>
+      <h3 style="font-size:27px;margin-top:16px">Genie para personas</h3>
+      <div class="price">US$0<span> en licencia</span></div><p class="pnote">hasta el 31 de enero de 2027</p>
+      <p style="font-size:19px;margin-top:14px">Las consultas a tus datos usan cómputo SQL, que sí se cobra.</p>
+    </div>
+  </div>
+  <div class="abs a" data-fx="fade" style="--d:1.2s;left:120px;right:120px;top:830px"><p style="font-size:21px">Precios de lista referenciales en EE.UU. Tu factura depende de la nube, la región y tu contrato con Databricks.</p></div>
+</section>
+
+<!-- ================================================================ 12 PRESUPUESTOS -->
+<section class="slide oat2" style="--acc:#00A972" data-wipe="#00A972">
+  <div class="kicker a">Cost · presupuestos</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">¿Se le puede poner un límite?<br><span class="hl">Sí, por equipo y con alertas</span></h2>
+  <div class="mock abs a" data-fx="up" style="--d:.4s;left:120px;top:400px;width:960px">
+    <div class="mock-bar"><span class="dots"><i></i><i></i><i></i></span><img src="assets/icons/unity-ai-gateway.svg" alt="" style="width:30px;height:30px"><span class="ttl">Presupuesto de IA · este mes</span><span class="meta">Ejemplo hipotético · Quipu</span></div>
+    <div class="col" style="padding:28px 34px;gap:22px">
+      <div class="bud"><span>Marketing</span><div class="track"><i class="a" data-fx="growx" style="--d:.9s;width:64%;background:#00A972"></i></div><b>US$320 <small>de 500</small></b></div>
+      <div class="bud"><span>Atención al cliente</span><div class="track"><i class="a" data-fx="growx" style="--d:1.05s;width:94%;background:#FF3621"></i><em style="left:80%"></em></div><b>US$470 <small>de 500</small></b></div>
+      <div class="bud"><span>Finanzas</span><div class="track"><i class="a" data-fx="growx" style="--d:1.2s;width:30%;background:#00A972"></i></div><b>US$90 <small>de 300</small></b></div>
+      <div class="a" data-fx="pop" style="--d:1.7s;display:flex;align-items:center;gap:12px;background:#FFF1EE;border-radius:14px;padding:14px 18px"><span class="chip new">Alerta</span><p style="font-size:20px">Atención al cliente pasó el 80% de su presupuesto. Se avisó a su responsable.</p></div>
+    </div>
+  </div>
+  <div class="abs col" style="left:1140px;right:120px;top:400px;gap:16px">
+    <div class="card li a" data-fx="right" style="--d:.7s;padding:20px 24px"><span class="step-n" style="background:#00A972;width:40px;height:40px;font-size:18px">1</span><p><b>Presupuesto</b> por persona, equipo o proyecto.</p></div>
+    <div class="card li a" data-fx="right" style="--d:.85s;padding:20px 24px"><span class="step-n" style="background:#FFAB00;width:40px;height:40px;font-size:18px">2</span><p><b>Alertas</b> antes de llegar al límite.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1s;padding:20px 24px"><span class="step-n" style="background:#FF3621;width:40px;height:40px;font-size:18px">3</span><p><b>Topes</b> que detienen el gasto.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1.15s;padding:20px 24px"><img class="ico" src="assets/icons/system-tables.svg" alt="" style="width:40px;height:40px"><p>El gasto real queda en una tabla que <b>finanzas puede revisar</b>.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================ 13 REQUISITOS -->
+<section class="slide" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Requisitos</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">¿Qué necesito <span class="hl">para empezar?</span></h2>
+  <div class="abs col" style="left:120px;top:310px;width:1680px;gap:16px">
+    <div class="card req a" data-fx="left" style="--d:.4s"><img class="ico" src="assets/icons/databricks.svg" alt=""><b>Un workspace con Unity Catalog</b><p>Lo estándar hoy. Para probar sin pagar, <b>Free Edition</b> ya trae modelos y funciones de IA.</p></div>
+    <div class="card req a" data-fx="left" style="--d:.55s"><img class="ico" src="assets/icons/enterprise-security.svg" alt=""><b>Una cuenta de pago para producción</b><p>En cuentas de prueba (Trial) no se pueden publicar modelos propios ni usar Agent Bricks.</p></div>
+    <div class="card req a" data-fx="left" style="--d:.7s"><img class="ico" src="assets/icons/lakehouse-storage.svg" alt=""><b>Datos ordenados y con descripción</b><p>Si una tabla se llama <span class="mono" style="font-size:19px">t_vta_01</span> y nadie sabe qué tiene, la IA tampoco lo sabrá.</p></div>
+    <div class="card req a" data-fx="left" style="--d:.85s"><img class="ico" src="assets/icons/multicloud.svg" alt=""><b>Una nube y región compatibles</b><p>Algunas funciones llegan antes a ciertas nubes y regiones. Revísalo antes de prometer.</p></div>
+    <div class="card req a" data-fx="left" style="--d:1s"><img class="ico" src="assets/icons/genie-agents.svg" alt=""><b>Un caso concreto y un dueño</b><p>"Los jefes de tienda preguntan esto cada lunes" es mejor punto de partida que "queremos IA".</p></div>
+  </div>
+</section>
+
+<!-- ================================================================ 14 OBSTÁCULOS -->
+<section class="slide dark" style="--acc:#FFAB00" data-wipe="#1B3139">
+  <div class="kicker a">Obstáculos comunes</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Lo que frena los proyectos <span class="t-yellow">y cómo evitarlo</span></h2>
+  <div id="obst" class="grid3 abs" style="left:120px;right:120px;top:310px;gap:20px"></div>
+</section>
+
+<!-- ================================================================ 15 CÓMO EMPEZAR -->
+<section class="slide" style="--acc:#FF3621" data-wipe="#FF3621">
+  <div class="kicker a">Cómo empezar</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Cuatro pasos, <span class="hl">con resultados en cada uno</span></h2>
+  <svg class="abs" style="left:120px;top:395px;width:1680px;height:30px" viewBox="0 0 1680 30"><path d="M60 15 H1620" stroke="#C9C2B4" stroke-width="5" stroke-dasharray="6 16" class="loop march" fill="none"/></svg>
+  <div id="start" class="grid4 abs" style="left:120px;right:120px;top:360px;gap:24px"></div>
+  <div class="abs a" data-fx="up" style="--d:2s;left:120px;right:120px;top:780px;display:flex;align-items:center;gap:22px">
+    <div class="pp sm loop bob" data-person="style:short;shirt:#FF3621;prop:laptop;skin:2"></div>
+    <p style="font-size:24px">Regla práctica: cada paso debe <b>ahorrarle horas reales a alguien</b> antes de pasar al siguiente.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 16 ESTADO -->
+<section class="slide oat2" style="--acc:#FFAB00" data-wipe="#FFAB00">
+  <div class="kicker a">Antes de prometer algo</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Qué está listo hoy <span class="hl">y qué está en prueba</span></h2>
+  <div class="grid3 abs" style="left:120px;right:120px;top:320px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:.4s;height:340px;padding:30px"><span class="chip ga" style="font-size:20px">Listo para producción</span><ul class="col" style="margin-top:20px;gap:12px;font-size:22px;padding-left:22px"><li>Modelos listos para usar</li><li>Buscador de documentos (AI Search)</li><li>Presupuestos y reglas (Unity AI Gateway)</li><li>Genie One, Genie Agents y Genie Code</li></ul></div>
+    <div class="card a" data-fx="up" style="--d:.55s;height:340px;padding:30px"><span class="chip pre" style="font-size:20px">En prueba (Preview o Beta)</span><ul class="col" style="margin-top:20px;gap:12px;font-size:22px;padding-left:22px"><li>Genie ZeroOps, Ontology y App Builder</li><li>Genie Agents sobre documentos</li><li>Memoria de largo plazo para agentes</li><li>Omnigent</li></ul></div>
+    <div class="card a" data-fx="up" style="--d:.7s;height:340px;padding:30px"><span class="chip" style="font-size:20px">De salida</span><ul class="col" style="margin-top:20px;gap:12px;font-size:22px;padding-left:22px"><li>Knowledge Assistant: para agentes nuevos sobre documentos, Databricks recomienda Genie Agents</li></ul></div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.1s;left:120px;right:120px;top:710px"><p style="font-size:22px">"En prueba" no significa malo: significa que puede cambiar y que no siempre está en todas las nubes y regiones.</p></div>
+</section>
+
+<!-- ================================================================ 17 CIERRE -->
+<section class="slide no-foot" style="--acc:#FF3621" data-wipe="#FF3621">
+  <svg class="abs" style="left:0;top:0;width:1920px;height:1080px" viewBox="0 0 1920 1080"><g id="confetti"></g></svg>
+  <div style="position:absolute;left:0;right:0;top:150px;text-align:center">
+    <div class="a" data-fx="pop" style="--d:.1s;display:inline-flex;gap:18px"><div class="orb sm"><img src="assets/icons/genie.svg" alt=""></div><div class="orb sm"><img src="assets/icons/genie-one.svg" alt=""></div><div class="orb sm"><img src="assets/icons/agent-bricks.svg" alt=""></div><div class="orb sm"><img src="assets/icons/unity-catalog.svg" alt=""></div><div class="orb sm"><img src="assets/icons/unity-ai-gateway.svg" alt=""></div></div>
+    <h1 class="a" data-fx="blur" style="--d:.3s;margin-top:34px;font-size:130px">¡A empezar!</h1>
+    <p class="lead a" style="--d:.6s;margin:26px auto 0;width:1200px">Elige una pregunta que tu equipo repite cada semana y pruébala esta misma semana. Si quieres verlo en vivo, escríbeme.</p>
+    <div class="a" style="--d:.9s;margin-top:46px;display:flex;justify-content:center;gap:20px">
+      <span class="pill-btn" style="font-size:26px;padding:18px 32px;background:#0A66C2">in/danielportugalr</span>
+      <span class="pill-btn" style="font-size:26px;padding:18px 32px">datawizard.tech</span>
+      <span class="pill-btn" style="font-size:26px;padding:18px 32px;background:#FF0000">@DanielDatashow</span>
+    </div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.1s;left:120px;right:120px;bottom:80px;display:flex;align-items:center;justify-content:space-between">
+    <span data-tpt style="--h:64px"></span>
+    <div style="display:flex;align-items:center;gap:16px"><img src="assets/datawizard-logo.png" alt="Data Wizard" style="height:64px"><div><b style="font-size:22px">Data Wizard</b><div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:19px;color:var(--ink2)"><img src="assets/youtube-logo.svg" alt="YouTube" style="height:20px;display:block"><span data-si="tiktok" style="--s:20px;--c:#0B0B0B"></span>Daniel Datashow</div></div></div>
+    <div style="display:flex;align-items:center;gap:14px"><img src="assets/databricks-partner.svg" style="height:58px" alt=""><img src="assets/databricks-wordmark.png" style="height:34px" alt="Databricks"></div>
+  </div>
+</section>
+
+<img id="dw-src" src="assets/datawizard-logo.png" alt="" hidden>
+<img id="tpt-icon-src" src="assets/tpt-icon.png" alt="" hidden>
+<div id="wipe"><svg class="wlogo" viewBox="0 0 24 24"><path d="M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z" fill="#fff"/></svg></div>
+<div id="modal"><div class="scrim"></div><div class="box"></div></div>
+<div id="progress"></div>
+<div id="navbtns"><button id="prev" aria-label="Anterior">←</button><button id="next" aria-label="Siguiente">→</button></div>
+<div id="hint">← → para avanzar · R repite la animación · F pantalla completa</div>
+</div></div>
+
+<script>
+/* Bloques generados antes de arrancar el motor */
+(function () {
+  const $ = id => document.getElementById(id);
+  let s = '';
+  // Íconos de los 4 pilares, vectorizados del arte oficial del Data + AI Summit 2026 (trazo blanco, viewBox 48)
+  const P = {
+    context: '<path d="M24 9a11 11 0 0 0-6.5 19.9V33h13v-4.1A11 11 0 0 0 24 9Z"/><path d="M19.5 38h9M21.5 43h5M24 2.5v2.5M9.5 9l1.8 1.8M38.5 9l-1.8 1.8M4 21h2.5M41.5 21H44"/>',
+    control: '<path d="M24 4.5l15 6v11.5c0 10-6.5 17-15 21.5C15.5 39 9 32 9 22V10.5Z"/><path d="M17 24l5 5 9-10"/>',
+    cost: '<path d="M24 4v40M32.5 13.5C30.5 10.5 27.5 9 24 9c-5 0-8.5 2.7-8.5 6.6 0 4.2 4 5.6 8.5 6.6s9 2.6 9 7.3c0 4-3.6 7-9 7-4 0-7-1.6-9-4.6"/>',
+    choice: '<path d="M44 24H6M14 16l-8 8 8 8M44 12H30L18 24M44 36H30L18 24"/>',
+  };
+  document.querySelectorAll('[data-pil]').forEach(el => {
+    el.outerHTML = `<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${P[el.dataset.pil]}</svg>`;
+  });
+
+  // Obstáculos comunes
+  const O = [
+    ['lakehouse-storage', 'Datos sin documentar', 'Tablas con nombres crípticos y sin descripción: la IA adivina y se equivoca.', 'Empieza con <b>3 a 5 tablas</b> bien descritas.'],
+    ['mlflow', 'Esperar 100% de acierto', 'Se publica sin medir y la primera respuesta mala hace perder la confianza.', 'Prepara <b>20 a 30 preguntas de prueba</b> con su respuesta correcta.'],
+    ['multicloud', 'La función no aparece', 'Lo que está en prueba no siempre llega a todas las nubes. Ej.: Genie sobre documentos aún no está en Azure.', 'Revisa la página de <b>Previews</b> antes de prometer.'],
+    ['ai-search', 'Costos que crecen solos', 'Recursos que cobran por estar encendidos aunque nadie los use.', '<b>Presupuestos, alertas</b> y apagar lo que no se usa.'],
+    ['unity-catalog', 'Permisos mal puestos', 'La IA hereda los permisos: si hoy alguien ve de más, la IA también.', '<b>Ordena los permisos primero</b>, luego conecta la IA.'],
+    ['enterprise-security', 'Demo en cuenta Trial', 'En una cuenta de prueba no se pueden publicar agentes ni modelos propios.', 'Pide el <b>cambio de plan</b> antes de la fecha de la demo.'],
+  ];
+  s = '';
+  O.forEach(([ic, t, p, f], i) => {
+    s += `<div class="ob a" data-fx="up" style="--d:${(.35 + i * .12).toFixed(2)}s"><img class="ico" src="assets/icons/${ic}.svg" alt="" style="width:44px;height:44px"><h3>${t}</h3><p>${p}</p><p class="fix"><b>→</b> ${f}</p></div>`;
+  });
+  $('obst').innerHTML = s;
+
+  // Cómo empezar
+  const ST = [
+    ['Semana 1', 'Probar gratis', 'En <b>Free Edition</b>: clasifica las reseñas de clientes con una función de IA.', '#2272B4', 'ai-functions'],
+    ['Semanas 2 y 3', 'Un Genie Agent', 'Para un solo equipo, con 3 a 5 tablas y 20 preguntas de prueba.', '#6B5FD6', 'genie-agents'],
+    ['Mes 2', 'Buscador de documentos', 'Manuales, políticas y contratos que se consultan en lenguaje natural.', '#00A972', 'ai-search'],
+    ['Mes 3 en adelante', 'Un agente que actúa', 'Que haga tareas, con presupuesto, registro y aprobación humana.', '#FF3621', 'agent-bricks'],
+  ];
+  s = '';
+  ST.forEach(([w, t, d, c, ic], i) => {
+    s += `<div class="a" data-fx="pop" style="--d:${(.4 + i * .25).toFixed(2)}s;text-align:center">
+      <div style="width:84px;height:84px;margin:0 auto;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font:800 30px 'DM Sans';border:7px solid var(--oat);box-shadow:var(--shadow)">${i + 1}</div>
+      <div class="card" style="margin-top:20px;padding:26px 26px;height:270px;text-align:left">
+        <div style="display:flex;align-items:center;gap:12px"><img class="ico" src="assets/icons/${ic}.svg" alt="" style="width:42px;height:42px"><div class="tag">${w}</div></div>
+        <h3 style="font-size:28px;margin-top:14px">${t}</h3><p style="font-size:21px;margin-top:10px">${d}</p></div></div>`;
+  });
+  $('start').innerHTML = s;
+
+  // Confeti del cierre
+  const cf = $('confetti'); s = ''; let k = 3;
+  for (let i = 0; i < 46; i++) {
+    k = (k * 53 + 17) % 211; const x = (k * 9.1) % 1920, y = (k * 5.3 + i * 23) % 1080, c = ['#FF3621', '#2272B4', '#00A972', '#FFAB00', '#6B5FD6'][i % 5];
+    if (y > 120 && y < 820 && x > 300 && x < 1620) continue;
+    const sh = i % 3 === 0 ? `<circle r="9" fill="${c}"/>` : i % 3 === 1 ? `<rect x="-8" y="-8" width="16" height="16" rx="3" fill="${c}" transform="rotate(${k % 90})"/>` : `<path d="M-10 6 L0 -10 L10 6Z" fill="${c}"/>`;
+    s += `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><g class="a" data-fx="pop" style="--d:${(.2 + (i % 12) * .08).toFixed(2)}s"><g class="loop ${i % 2 ? 'float' : 'float2'}">${sh}</g></g></g>`;
+  }
+  cf.innerHTML = s;
+})();
+</script>
+<script src="deck.js?v=1.1"></script>
+</body>
+</html>
