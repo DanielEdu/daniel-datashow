@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data + AI Platform · IA en Databricks</title>
-<!-- v1.1 · creado 15-dic-2026 · Daniel Portugal · Data Wizard / Daniel Datashow
+<!-- v1.2 · creado 15-dic-2026 · Daniel Portugal · Data Wizard / Daniel Datashow
      IA en la Databricks Data + AI Platform, para público de negocio: cómo se usa, Genie, modelos, seguridad, costos,
      presupuestos, requisitos, obstáculos y cómo empezar. Ejemplo hipotético recurrente: Tiendas Quipu.
      v1.1 (15-dic-2026): reescrito en lenguaje no técnico; solo iconografía oficial.
+     v1.2 (15-dic-2026): sección de servicios (pila interactiva, recorrido, Agentic Data, Unity Catalog, Unity AI Gateway), basada en el diagrama oficial "Unify data + AI governance" y en el stack de «Databricks para todos».
      Íconos de producto: SVG originales de databricks.com (assets/icons/, mapeo slug→URL del catálogo
        oieduardorabelo.github.io/databricks-architecture-icons/catalog.json), descargados 15-dic-2026.
      Logos de proveedores de modelos: vectores de Simple Icons v13 (assets/vendor/), reproducción de las marcas originales.
@@ -79,6 +80,20 @@
   .gbar i { display: block; height: 22px; border-radius: 8px; background: #FF3621; transform-origin: left center; } .gbar b { color: #B3200F; text-align: right; }
   .qa { display: flex; gap: 20px; padding: 26px 30px; height: 220px; } .qa h3 { font-size: 26px; } .qa p { font-size: 21px; margin-top: 8px; }
   .t-green { color: #00744F; }
+  .stack > .layer:not(.infra) { flex: 1; }
+  .crow { flex: 1; display: flex; justify-content: space-between; align-items: center; }
+  .comp b { font-size: 24px; display: block; color: var(--navy); } .comp small { font-size: 16px; color: var(--ink2); display: block; margin-top: 2px; }
+  .comp .ico-tile { background: #fff; }
+  .trip { text-align: center; } .trip .card { padding: 22px 18px; height: 260px; text-align: left; }
+  .trip .card img { width: 50px; height: 50px; display: block; } .trip h3 { font-size: 23px; margin-top: 12px; } .trip p { font-size: 18px; margin-top: 8px; line-height: 1.4; }
+  .ucg { background: #E8352A; border-radius: 18px; padding: 20px 22px; height: 180px; color: #fff; box-shadow: 0 12px 26px rgba(200,40,30,.18); }
+  .ucg b { font: 800 26px "DM Sans"; color: #fff; display: block; } .ucg small { font: 500 14px "DM Mono"; color: #FFD3CC; letter-spacing: .05em; text-transform: uppercase; }
+  .ucg p { font-size: 18px; color: #FFF1EE; margin-top: 10px; line-height: 1.35; }
+  .asset { display: inline-flex; align-items: center; gap: 10px; background: var(--oat); border-radius: 99px; padding: 10px 20px; font: 600 20px "DM Sans"; color: var(--navy); }
+  .asset img { width: 30px; height: 30px; }
+  .hubn { position: absolute; width: 160px; height: 160px; border-radius: 50%; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; text-align: center; font: 700 19px/1.25 "DM Sans"; color: var(--navy); padding: 14px; }
+  .hubc { position: absolute; display: flex; align-items: center; gap: 16px; background: #fff; border-radius: 99px; padding: 16px 30px 16px 20px; box-shadow: 0 20px 44px rgba(34,114,180,.2); font: 800 32px "DM Sans"; color: var(--navy); white-space: nowrap; }
+  .hubc img { width: 56px; height: 56px; }
   .orb { width: 112px; height: 112px; margin: 0 auto; border-radius: 30px; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; }
   .orb img { width: 62px; height: 62px; }
   .orb.sm { width: 92px; height: 92px; border-radius: 24px; } .orb.sm img { width: 52px; height: 52px; }
@@ -291,6 +306,130 @@
         <p class="mono" style="font-size:16px;margin-top:14px;color:var(--muted)">Fuente: tabla ventas_diarias · Ver consulta</p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- ================================================================ 08 LA PILA (interactiva) -->
+<section class="slide" style="--acc:#FF3621" data-wipe="#1B3139">
+  <div class="kicker a">Lo que hay debajo</div>
+  <h2 class="a" style="--d:.15s;margin-top:14px;font-size:58px">La pila de la Data + AI Platform</h2>
+  <div class="abs a mono" data-fx="fade" style="--d:1.8s;right:120px;top:132px;font-size:18px;color:var(--muted)">haz clic en cada pieza para ver qué hace</div>
+  <div class="stack" style="top:240px;bottom:120px;left:120px;right:120px;gap:12px">
+    <div class="layer apps a" data-fx="left" style="--d:.3s">
+      <div class="lname"><h3>Agentic Apps</h3><p>Aplicaciones listas que usan IA</p></div>
+      <div class="crow">
+        <div class="comp" data-modal="aibi"><div class="ico-tile"><img src="assets/icons/ai-bi-dashboards.svg" alt=""></div><div><b>AI/BI</b><small>Tableros que conversan</small></div></div>
+        <div class="comp" data-modal="apps"><div class="ico-tile"><img src="assets/icons/databricks-apps.svg" alt=""></div><div><b>Apps</b><small>Apps a medida</small></div></div>
+        <div class="comp" data-modal="lakewatch"><div class="ico-tile"><img src="assets/icons/lakewatch.svg" alt=""></div><div><b>Lakewatch</b><small>Seguridad con agentes</small></div></div>
+        <div class="comp" data-modal="customerlake"><div class="ico-tile"><img src="assets/icons/customerlake.svg" alt=""></div><div><b>CustomerLake</b><small>Marketing con agentes</small></div></div>
+      </div>
+    </div>
+    <div class="layer apps a" data-fx="left" style="--d:.5s">
+      <div class="lname"><h3>Agentic Work</h3><p>IA para cada persona y agentes que hacen tareas</p></div>
+      <div class="crow">
+        <div class="comp" data-modal="genie"><div class="ico-tile"><img src="assets/icons/genie.svg" alt=""></div><div><b>Genie</b><small>One · Agents · Code</small></div></div>
+        <div class="comp" data-modal="agentbricks"><div class="ico-tile"><img src="assets/icons/agent-bricks.svg" alt=""></div><div><b>Agent Bricks</b><small>Construir agentes</small></div></div>
+        <div class="comp" data-modal="aistack"><div class="ico-tile"><img src="assets/icons/model-serving.svg" alt=""></div><div><b>Servicios de IA</b><small>Modelos · búsqueda · MLflow</small></div></div>
+        <div class="comp" data-modal="omnigent"><div class="ico-tile"><img src="assets/icons/omnigent.svg" alt=""></div><div><b>Omnigent</b><small>Agentes de código</small></div></div>
+      </div>
+    </div>
+    <div class="layer gov a" data-fx="left" style="--d:.7s">
+      <div class="lname"><h3>Unified Governance</h3><p>Control y costo de datos + IA</p></div>
+      <div class="crow" style="justify-content:space-around">
+        <div class="comp" data-modal="uc"><div class="ico-tile"><img src="assets/icons/unity-catalog.svg" alt=""></div><div><b>Unity Catalog</b><small>Permisos · significado · linaje · OpenSharing</small></div></div>
+        <div class="comp" data-modal="gateway"><div class="ico-tile"><img src="assets/icons/unity-ai-gateway.svg" alt=""></div><div><b>Unity AI Gateway</b><small>Modelos · seguridad · costos</small></div></div>
+      </div>
+    </div>
+    <div class="layer data a" data-fx="left" style="--d:.9s">
+      <div class="lname"><h3>Agentic Data</h3><p>Los datos que alimentan a la IA</p></div>
+      <div class="crow" style="justify-content:space-around">
+        <div class="comp" data-modal="lakeflow"><div class="ico-tile"><img src="assets/icons/lakeflow.svg" alt=""></div><div><b>Lakeflow</b><small>Traer y preparar datos</small></div></div>
+        <div class="comp" data-modal="lakehouse"><div class="ico-tile"><img src="assets/icons/lakehouse.svg" alt=""></div><div><b>Lakehouse</b><small>Almacén analítico</small></div></div>
+        <div class="comp" data-modal="lakebase"><div class="ico-tile"><img src="assets/icons/lakebase.svg" alt=""></div><div><b>Lakebase</b><small>Postgres para apps</small></div></div>
+      </div>
+    </div>
+    <div class="layer infra a comp-row" data-fx="left" data-modal="infra" style="--d:1.1s;cursor:pointer">
+      <div class="lname"><h3 style="font-size:27px">Open Infrastructure</h3></div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:space-between;font-size:20px;font-weight:600">
+        <span>Data lake en formato abierto</span>
+        <span style="display:flex;align-items:center;gap:10px"><img src="assets/icons/delta-lake.svg" style="height:36px" alt=""> Delta Lake</span>
+        <img src="assets/icons/apache-iceberg.svg" style="height:30px" alt="Apache Iceberg">
+        <span>Cualquier nube</span><span>Cualquier modelo</span><span>Cualquier dato</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 09 RECORRIDO DE UNA PREGUNTA -->
+<section class="slide oat2" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">La pila en acción</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Qué pasa por detrás <span class="hl">cuando la gerente pregunta</span></h2>
+  <div class="bubble wrap abs a" data-fx="pop" style="--d:.4s;left:120px;top:300px;display:flex;align-items:center;gap:14px;font-size:24px"><img src="assets/icons/genie-one.svg" alt="" style="width:36px;height:36px">«¿Qué 3 tiendas vendieron menos esta semana?»</div>
+  <div id="trip" class="abs" style="left:120px;right:120px;top:420px;display:grid;grid-template-columns:repeat(6,1fr);gap:18px"></div>
+  <div class="abs a" data-fx="up" style="--d:2.3s;left:120px;right:120px;top:760px;display:flex;align-items:center;gap:16px"><p style="font-size:23px">Todo esto ocurre en segundos. La gerente solo ve la respuesta; TI ve <b>quién preguntó, qué datos se usaron y cuánto costó</b>. <span class="ex-tag" style="margin-left:8px">Ejemplo hipotético</span></p></div>
+</section>
+
+<!-- ================================================================ 10 AGENTIC DATA -->
+<section class="slide" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Agentic Data</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">Sin datos ordenados <span class="hl">no hay IA útil</span></h2>
+  <div class="grid3 abs" style="left:120px;right:120px;top:300px;gap:24px">
+    <div class="card a" data-fx="up" style="--d:.4s;height:450px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/lakeflow.svg" alt=""><h3 style="font-size:32px">Lakeflow</h3></div>
+      <p style="font-size:22px;margin-top:16px">Trae los datos de cada sistema (ERP, ventas, CRM), los limpia y los mantiene al día.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>Cada noche junta las ventas de los 120 puntos de venta antes de que abra la primera tienda.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.55s;height:450px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/lakehouse.svg" alt=""><h3 style="font-size:32px">Lakehouse</h3></div>
+      <p style="font-size:22px;margin-top:16px">El almacén donde vive todo: tablas, archivos y documentos, listos para consultar.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>Ventas, inventario, reclamos y manuales en un solo lugar: una sola fuente de verdad.</p></div>
+    </div>
+    <div class="card a" data-fx="up" style="--d:.7s;height:450px;padding:30px">
+      <div style="display:flex;align-items:center;gap:14px"><img class="ico lg" src="assets/icons/lakebase.svg" alt=""><h3 style="font-size:32px">Lakebase</h3></div>
+      <p style="font-size:22px;margin-top:16px">Una base de datos rápida para apps y agentes que necesitan responder al instante y guardar lo que hacen.</p>
+      <div class="exbox"><div class="ex-tag">En Quipu</div><p>La app de reposición guarda cada pedido y el agente consulta el stock en milisegundos.</p></div>
+    </div>
+  </div>
+  <div class="card abs a" data-fx="up" style="--d:1.1s;left:120px;right:120px;top:790px;padding:20px 30px;display:flex;align-items:center;gap:30px">
+    <div class="tag" style="flex:none">Base abierta</div>
+    <img src="assets/icons/delta-lake.svg" alt="Delta Lake" style="height:40px"><b style="font-size:21px;margin-left:-18px;white-space:nowrap">Delta Lake</b>
+    <img src="assets/icons/apache-iceberg.svg" alt="Apache Iceberg" style="height:30px">
+    <p style="font-size:21px">Los datos quedan en formatos abiertos, en tu propia nube (AWS, Azure o Google Cloud). Si mañana cambias de herramienta, siguen siendo tuyos.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 11 UNITY CATALOG -->
+<section class="slide oat2" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Unified Governance</div>
+  <div class="a" style="--d:.15s;margin-top:20px;display:flex;align-items:center;gap:24px"><img src="assets/icons/unity-catalog.svg" alt="" style="width:80px;height:80px"><h2>Unity Catalog: <span class="hl">un mismo gobierno para datos e IA</span></h2></div>
+  <div id="ucgrid" class="abs" style="left:120px;right:120px;top:290px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px"></div>
+  <div class="card abs a" data-fx="up" style="--d:1.5s;left:120px;right:120px;top:700px;padding:22px 30px">
+    <div class="ex-tag">Gobierna todo tipo de activo, no solo tablas</div>
+    <div style="display:flex;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap">
+      <span class="asset"><img src="assets/icons/lakehouse-storage.svg" alt="">Tablas</span>
+      <span class="asset">Archivos</span>
+      <span class="asset">Herramientas (MCP)</span>
+      <span class="asset"><img src="assets/icons/model-serving.svg" alt="">Modelos</span>
+      <span class="asset"><img src="assets/icons/agent-bricks.svg" alt="">Agentes</span>
+      <span class="asset">Skills de agentes</span>
+      <span class="asset"><img src="assets/icons/ai-bi-dashboards.svg" alt="">Tableros</span>
+      <span class="asset">y más</span>
+    </div>
+  </div>
+  <div class="abs a" data-fx="fade" style="--d:1.8s;left:120px;right:120px;top:880px"><p style="font-size:21px">Por eso el agente de Quipu ve lo mismo que la persona que lo usa: los permisos están en un solo lugar.</p></div>
+</section>
+
+<!-- ================================================================ 12 UNITY AI GATEWAY -->
+<section class="slide" style="--acc:#2272B4" data-wipe="#2272B4">
+  <div class="kicker a">Unified Governance</div>
+  <div class="a" style="--d:.15s;margin-top:20px;display:flex;align-items:center;gap:24px"><img src="assets/icons/unity-ai-gateway.svg" alt="" style="width:80px;height:80px"><h2>Unity AI Gateway: <span class="hl">la puerta de toda la IA</span></h2></div>
+  <svg class="abs a" data-fx="fade" style="--d:.4s;left:120px;top:290px;width:900px;height:620px" viewBox="0 0 900 620"><g stroke="#E4B8AE" stroke-width="3" stroke-dasharray="3 12" stroke-linecap="round" fill="none" class="loop march" id="gwlines"></g></svg>
+  <div id="gwhub"></div>
+  <div class="abs col" style="left:1080px;right:120px;top:330px;gap:20px">
+    <div class="card li a" data-fx="right" style="--d:1.2s;padding:22px 26px"><span class="step-n" style="background:#2272B4">1</span><p><b>Una sola entrada</b> para todos los modelos, con capacidad reservada y ruteo al más conveniente.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1.35s;padding:22px 26px"><span class="step-n" style="background:#00A972">2</span><p><b>Presupuestos de IA</b> por persona y por equipo, con alertas y topes.</p></div>
+    <div class="card li a" data-fx="right" style="--d:1.5s;padding:22px 26px"><span class="step-n" style="background:#FF3621">3</span><p><b>Cumplimiento</b>: filtros de seguridad, auditoría e identidad de quién usó qué.</p></div>
+    <p class="a mono" data-fx="fade" style="--d:1.8s;font-size:16px;color:var(--muted)">En la documentación oficial aparece como "Unity Gateway".</p>
   </div>
 </section>
 
@@ -517,6 +656,49 @@
   });
   $('start').innerHTML = s;
 
+  // Recorrido de una pregunta por la pila
+  const TR = [
+    ['lakeflow', 'Lakeflow', 'Anoche trajo las ventas de las 120 tiendas y las dejó limpias.'],
+    ['lakehouse', 'Lakehouse', 'Guarda esas ventas junto con el resto de datos de la empresa.'],
+    ['unity-catalog', 'Unity Catalog', 'Revisa quién pregunta y qué tiendas puede ver.'],
+    ['genie', 'Genie', 'Entiende la pregunta y arma la consulta sobre la tabla correcta.'],
+    ['unity-ai-gateway', 'Unity AI Gateway', 'Deja pasar la llamada al modelo dentro del presupuesto y las reglas.'],
+    ['mlflow', 'MLflow', 'Registra la pregunta y la respuesta para auditar y mejorar.'],
+  ];
+  s = '';
+  TR.forEach(([ic, t, d], i) => {
+    s += `<div class="trip a" data-fx="up" style="--d:${(.6 + i * .22).toFixed(2)}s"><div class="card"><div style="display:flex;align-items:center;justify-content:space-between"><img src="assets/icons/${ic}.svg" alt=""><span class="step-n" style="width:40px;height:40px;font-size:18px;background:${i < 2 ? '#2272B4' : i < 3 || i === 4 ? '#00A972' : '#FF3621'}">${i + 1}</span></div><h3>${t}</h3><p>${d}</p></div></div>`;
+  });
+  $('trip').innerHTML = s;
+
+  // Unity Catalog: capacidades
+  const UC = [
+    ['Encontrar', 'Discovery', 'Buscar qué datos existen y pedir acceso.'],
+    ['Significado', 'Business Semantics', 'Qué es una "venta neta" en tu empresa, definido una sola vez.'],
+    ['Linaje', 'Lineage', 'De dónde viene cada número y qué se afecta si algo cambia.'],
+    ['Gobierno de IA', 'AI Governance', 'Modelos, agentes y herramientas con dueño y permisos.'],
+    ['Permisos', 'Access Control', 'Quién ve qué, hasta la fila y la columna.'],
+    ['Calidad', 'Quality Monitoring', 'Aviso si una tabla llega tarde, vacía o con datos raros.'],
+    ['Costos', 'Cost Controls', 'Cuánto gasta cada equipo y en qué.'],
+    ['OpenSharing', 'OpenSharing', 'Compartir con socios sin copiar los datos.'],
+  ];
+  s = '';
+  UC.forEach(([t, en, d], i) => {
+    s += `<div class="ucg a" data-fx="pop" style="--d:${(.35 + i * .1).toFixed(2)}s"><small>${en}</small><b>${t}</b><p>${d}</p></div>`;
+  });
+  $('ucgrid').innerHTML = s;
+
+  // Unity AI Gateway: hub
+  const HB = ['Herramientas de código', 'Personas y compañeros de IA', 'Agentes', 'Agentes SaaS y MCPs', 'Skills y herramientas', 'Modelos'];
+  const hx = 450, hy = 310, rx = 330, ry = 225; let hs = '', hl = '';
+  HB.forEach((t, i) => {
+    const a = (-90 + i * 60) * Math.PI / 180, x = hx + rx * Math.cos(a), y = hy + ry * Math.sin(a);
+    hl += `<line x1="${hx + 150 * Math.cos(a)}" y1="${hy + 60 * Math.sin(a)}" x2="${x - 70 * Math.cos(a)}" y2="${y - 70 * Math.sin(a)}"/>`;
+    hs += `<div class="hubn a" data-fx="pop" style="--d:${(.6 + i * .1).toFixed(2)}s;left:${(120 + x - 80).toFixed(0)}px;top:${(290 + y - 80).toFixed(0)}px">${t}</div>`;
+  });
+  hs += `<div class="hubc a" data-fx="pop" style="--d:.45s;left:${120 + hx - 190}px;top:${290 + hy - 44}px"><img src="assets/icons/unity-ai-gateway.svg" alt="">Unity AI Gateway</div>`;
+  $('gwlines').innerHTML = hl; $('gwhub').innerHTML = hs;
+
   // Confeti del cierre
   const cf = $('confetti'); s = ''; let k = 3;
   for (let i = 0; i < 46; i++) {
@@ -528,6 +710,6 @@
   cf.innerHTML = s;
 })();
 </script>
-<script src="deck.js?v=1.1"></script>
+<script src="deck.js?v=1.2"></script>
 </body>
 </html>

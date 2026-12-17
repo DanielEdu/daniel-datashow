@@ -1,7 +1,7 @@
 /* Data + AI Platform · IA en Databricks — motor del deck
-   v1.1 · creado 15-dic-2026
+   v1.2 · creado 15-dic-2026
    Motor copiado de «Data Engineer Associate · guía de repaso» v1.0 (que viene de «Databricks para negocio» v1.2).
-   Este deck no usa popups (MODAL/IND quedan del motor original, sin referencias en el HTML). */
+   MODAL: popups de la pila tecnológica (slide del stack), con íconos oficiales de assets/icons/. IND queda del motor original sin uso. */
 
 const C = { lava: '#FF3621', lava2: '#FF8A73', navy: '#1B3139', navy2: '#0B2026', blue: '#2272B4', blue2: '#4C9BE8',
   green: '#00A972', green2: '#3CCB97', yellow: '#FFAB00', oat: '#F9F7F4', oat2: '#EEEDE9', oat3: '#E3E0D8', white: '#FFFFFF', violet: '#6B5FD6' };
@@ -144,51 +144,90 @@ const SI = v => `https://cdn.jsdelivr.net/npm/simple-icons@13.0.0/icons/${v}.svg
 const P = (n, chip, d, was, logos) => ({ n, chip, d, was, logos });
 /* Empresas de los ejemplos (hipotéticas): Tiendas Quipu (retail, 120 tiendas en Perú) y Banco Ceibo (banca). */
 const MODAL = {
-  aibi: { t: 'Dashboards AI/BI', s: 'Tableros dentro de Databricks sobre los datos oficiales, que además responden preguntas.', ic: 'aibi', acc: C.lava, pieces: [
-    P('AI/BI Dashboards', 'GA', 'Tableros que se arman arrastrando campos o describiendo lo que quieres ver: “ventas por tienda y semana, en barras”.'),
-    P('Ask Genie en el tablero', 'GA', 'Viene activo en los tableros publicados: preguntas sobre los mismos datos sin pedir otro reporte.'),
-    P('Compartir y programar', 'GA', 'Se comparten con un link, cada persona ve solo lo que su permiso le deja, y se envían por correo con horario.'),
-    P('Importar desde Power BI o Tableau', 'Preview', 'Genie Code convierte reportes existentes en tableros AI/BI. Útil para probar, no obliga a dejar Power BI.'),
-  ], ex: 'La jefa comercial de Tiendas Quipu abre el tablero del lunes, ve que Arequipa cayó 9 % y escribe en el mismo panel: “¿qué productos explican la caída?”. Recibe un gráfico con los 5 productos y la consulta que lo generó.' },
-  genie: { t: 'Genie', s: 'Preguntarle a los datos en español y recibir una tabla o un gráfico, con los permisos de cada persona.', ic: 'genie', acc: C.lava, pieces: [
-    P('Genie One', 'GA', 'El chat de Databricks para toda la empresa: preguntas sobre datos gobernados, crea resúmenes y documentos. Tiene app móvil en preview.', 'antes: Databricks One'),
-    P('Genie Agents', 'GA', 'Un “experto” armado sobre un tema (ventas, cobranzas, inventario) con sus tablas y definiciones. Se publica en Microsoft Teams o Slack.', 'antes: Genie Spaces'),
-    P('Muestra cómo llegó a la respuesta', 'GA', 'Cada respuesta trae la consulta SQL que usó. Un analista puede revisarla y marcarla como confiable.'),
-    P('Necesita que le enseñen el negocio', '', 'Qué significa “venta neta”, qué tabla es la oficial, cómo se cuenta un cliente activo. Ese trabajo lo hacen negocio y datos juntos.'),
-  ], ex: 'El gerente de Banco Ceibo escribe en Teams al Genie Agent de Colocaciones: “¿cuántos créditos pyme se desembolsaron esta semana por región?”. La respuesta llega en segundos, con la tabla y el gráfico, y sin datos de clientes que él no tiene permiso de ver.' },
-  sql: { t: 'Editor SQL', s: 'Una pantalla en el navegador para escribir consultas sobre los datos de la empresa, sin instalar nada.', ic: 'sql', acc: C.blue, pieces: [
-    P('Databricks SQL', 'GA', 'El “almacén para consultar” de la plataforma. Power BI, Tableau y Excel se conectan aquí.'),
-    P('SQL warehouse', 'GA', 'El motor que ejecuta tus consultas. En modo serverless arranca en segundos y se apaga solo cuando nadie lo usa.'),
-    P('Genie Code', 'GA', 'Asistente dentro del editor: escribe la consulta a partir de una frase, la explica línea por línea o corrige el error.', 'antes: Databricks Assistant'),
-    P('Consultas guardadas y alertas', 'GA', 'Guardas una consulta, la compartes y programas una alerta: “avísame si el quiebre de stock pasa de 5 %”.'),
-  ], ex: 'Un analista de Tiendas Quipu que sabe SELECT, WHERE y GROUP BY escribe su consulta como en cualquier base de datos. Cuando no recuerda cómo calcular la variación contra el mes anterior, se lo pide a Genie Code en español.' },
-  uc: { t: 'Unity Catalog', s: 'El catálogo y los permisos: qué datos existen, qué significan, de dónde vienen y quién puede verlos.', ic: 'uc', acc: C.blue, pieces: [
-    P('Catalog Explorer', 'GA', 'El buscador de datos: escribes “ventas” y encuentras la tabla oficial, su descripción y su responsable.', 'antes: Data Explorer'),
-    P('Permisos y enmascarado', 'GA', 'Quién ve qué tabla, qué filas y qué columnas. Un dato sensible como el DNI puede verse oculto para unos y completo para otros.'),
-    P('Linaje', 'GA', 'El “árbol genealógico” de cada número: de qué sistema salió y qué tableros o agentes lo usan.'),
-    P('Glosario y métricas oficiales', 'Preview', 'Definiciones del negocio escritas una vez (“cliente activo”, “venta neta”) y reutilizadas por personas, tableros y Genie.'),
-  ], ex: 'En Banco Ceibo, Marketing ve la tabla de clientes con el DNI oculto y Riesgo la ve completa. Cuando TI cambia una columna, el linaje muestra en segundos qué tableros de Power BI se verían afectados.' },
-  apps: { t: 'Databricks Apps', s: 'Herramientas web a medida que viven dentro de Databricks, para cuando un tablero no alcanza.', ic: 'apps', acc: C.lava, pieces: [
-    P('Databricks Apps', 'GA', 'Aplicaciones para aprobar, registrar o simular, publicadas dentro de la plataforma. No hay un servidor aparte que mantener.'),
-    P('Entras con tu usuario', 'GA', 'Se accede con la cuenta de la empresa y se respetan los permisos definidos en Unity Catalog.'),
-    P('La construye un equipo técnico', '', 'Negocio o producto define qué debe hacer; un equipo de datos o desarrollo la programa y la publica.'),
-    P('Genie App Builder', 'Private Preview', 'Crear la app describiéndola en lenguaje natural, con la seguridad ya puesta. Aún en preview privada.'),
-  ], ex: 'Los jefes de tienda de Tiendas Quipu piden descuentos por mercadería por vencer en una app. El gerente zonal aprueba con un clic, la decisión queda registrada y el tablero de mermas se actualiza esa misma noche.' },
-  agentes: { t: 'Agentes de IA', s: 'Asistentes que no solo responden: siguen pasos, usan herramientas y piden aprobación cuando corresponde.', ic: 'agentbricks', acc: C.lava, pieces: [
-    P('Agent Bricks', 'GA', 'La plataforma con la que los equipos técnicos construyen, prueban y publican agentes sobre los datos de la empresa.'),
-    P('Supervisor Agent', 'GA', 'Un agente “coordinador” que reparte el trabajo entre otros agentes y Genie Agents.'),
-    P('Genie Agents sobre documentos', 'Preview', 'Agentes que también leen manuales y políticas y citan la página. En preview y aún no en todas las nubes.'),
-    P('Unity Gateway', 'GA', 'Controla qué modelos de IA se usan, quién los usa y cuánto se gasta, con presupuestos por área.'),
-    P('MLflow', 'GA', 'Guarda cada paso del agente para revisar si respondió bien y medir su calidad en el tiempo.'),
-  ], ex: 'El agente de reposición de Tiendas Quipu revisa cada mañana el stock y el pronóstico, propone pedidos para las tiendas en riesgo de quiebre y los envía por Teams al jefe de tienda. Nada se compra sin su aprobación.' },
-  backstage: { t: 'Lo que maneja TI por detrás', s: 'No necesitas tocarlo, pero conviene reconocer los nombres cuando aparezcan en una reunión.', ic: 'lakeflow', acc: C.navy, pieces: [
-    P('Lakeflow', 'GA', 'Trae los datos de los sistemas (ERP, CRM, web) y los transforma de bronce a oro, en horario o en tiempo real.'),
-    P('Cómputo serverless', 'GA', 'Las máquinas que procesan. En serverless las administra Databricks: se encienden al usarse y se apagan solas.'),
-    P('Delta Lake e Iceberg', 'GA', 'Los formatos abiertos en que se guardan las tablas. Los datos quedan en la nube de tu empresa.'),
-    P('Lakebase', 'GA', 'Una base de datos operativa (Postgres) para apps que necesitan responder en milisegundos.'),
-    P('Model Serving', 'GA', 'Publica modelos de predicción y de IA para que apps y agentes los usen.'),
-    P('Notebooks', 'GA', 'Documentos donde los equipos técnicos escriben código (Python o SQL) y lo ejecutan por partes.'),
-  ], ex: 'Cuando TI dice “el pipeline de Lakeflow de ventas corre a las 5 a.m. en serverless”, significa: los datos del día anterior se procesan solos a esa hora y tu tablero amanece actualizado.' },
+  aibi: { t: 'Dashboards AI/BI', of: 'ai-bi-dashboards', s: 'Tableros sobre los datos oficiales que además responden preguntas en lenguaje natural.', acc: C.lava, pieces: [
+    P('Dashboards', 'GA', 'Se arman sobre las tablas de la empresa; también se pueden crear describiendo lo que quieres ver.'),
+    P('Ask Genie', 'GA', 'Cada tablero trae un chat para preguntar lo que el gráfico no muestra.'),
+    P('Métricas oficiales', 'Preview', 'Un KPI se define una sola vez y se usa igual en tableros, Genie y SQL.'),
+    P('Desde Power BI o Tableau', 'Preview', 'Genie Code ayuda a convertir reportes existentes en tableros de Databricks.'),
+  ], ex: 'El tablero semanal de ventas de Quipu muestra las 120 tiendas; la gerente pregunta ahí mismo "¿por qué cayó Arequipa?" y recibe la explicación.' },
+  apps: { t: 'Databricks Apps', of: 'databricks-apps', s: 'Aplicaciones web a medida que viven dentro de Databricks, con la seguridad de la plataforma.', acc: C.lava, pieces: [
+    P('Apps de datos e IA', 'GA', 'Formularios, portales o chats propios, hechos en Python o JavaScript, publicados con un clic.'),
+    P('Inicio de sesión incluido', 'GA', 'Cada usuario entra con su cuenta de la empresa y ve solo lo que puede ver.'),
+    P('Conectadas a todo', 'GA', 'Leen tablas, llaman agentes y guardan datos en Lakebase.'),
+  ], ex: 'Quipu publica una app donde el jefe de tienda pide reposición; un agente sugiere cantidades y el pedido queda guardado en Lakebase.' },
+  lakewatch: { t: 'Lakewatch', of: 'lakewatch', s: 'Seguridad informática con agentes: los registros de seguridad tratados como datos.', acc: C.lava, pieces: [
+    P('Detecciones con IA', 'GA', 'Agentes que proponen reglas, revisan alertas y buscan amenazas nuevas.'),
+    P('Formato abierto', 'GA', 'Los registros quedan en el lakehouse, a menor costo que un SIEM tradicional.'),
+  ], ex: 'El equipo de seguridad de Quipu guarda un año de registros de sus 120 tiendas y un agente revisa cada alerta antes de despertar a alguien.' },
+  customerlake: { t: 'CustomerLake', of: 'customerlake', s: 'Una vista única de cada cliente y campañas personalizadas hechas por agentes.', acc: C.lava, pieces: [
+    P('Profile Agents', 'GA', 'Unen registros duplicados del mismo cliente en un solo perfil.'),
+    P('Campaign Agents', 'GA', 'Personalizan mensajes uno a uno con modelos pequeños y económicos.'),
+  ], ex: 'La misma clienta aparece tres veces (web, tienda y app). CustomerLake la une en un solo perfil y le ofrece lo que suele comprar.' },
+  genie: { t: 'Genie', of: 'genie', s: 'La familia de experiencias de IA para cada persona de la empresa: preguntar, crear, programar y operar.', acc: C.lava, pieces: [
+    P('Genie One', 'GA', 'El chat de la empresa, conectado a tus datos gobernados y a otras fuentes como Drive o SharePoint. Web y celular.', 'antes: Databricks One'),
+    P('Genie Agents', 'GA', 'Un experto en un tema, armado una vez y compartido con un equipo. Se publica en Slack o Teams.', 'antes: Genie Spaces'),
+    P('Genie Code', 'GA', 'Compañero del equipo de datos: escribe, explica y arregla código y procesos.', 'antes: Databricks Assistant'),
+    P('Genie ZeroOps', 'Preview', 'Vigila los procesos de fondo y propone el arreglo ya probado cuando algo falla.'),
+    P('Genie App Builder', 'Private Preview', 'Crear aplicaciones describiéndolas en lenguaje natural.'),
+    P('Genie Ontology', 'Preview', 'Aprende qué significa cada cosa en tu negocio para que la IA no adivine.'),
+  ], ex: 'Un jefe de tienda escribe en Teams "¿cuánto vendí ayer?"; Genie Agents responde. Si el proceso nocturno de ventas falló, ZeroOps ya dejó el arreglo listo para aprobar.' },
+  agentbricks: { t: 'Agent Bricks', of: 'agent-bricks', s: 'Donde se construyen, prueban y publican los agentes que hacen tareas sobre tus datos.', acc: C.lava, pieces: [
+    P('Supervisor Agent', 'GA', 'Coordina varios agentes y herramientas para resolver tareas de varios pasos.'),
+    P('Document Intelligence', 'GA', 'Saca datos de facturas, formularios y PDFs escaneados.'),
+    P('Agentes a medida', 'GA', 'Para el equipo técnico: agentes programados y publicados con la misma gobernanza.'),
+    P('Evaluación automática', 'GA', 'Genera preguntas de prueba y compara modelos por calidad y costo (con MLflow).'),
+    P('Memoria para agentes', 'Beta', 'El agente recuerda conversaciones anteriores de cada usuario.'),
+    P('Knowledge Assistant', 'Legacy', 'Para agentes nuevos sobre documentos, Databricks recomienda Genie Agents.'),
+  ], ex: 'El agente de reclamos de Quipu lee el reclamo, busca la política de devoluciones, revisa la compra y deja una respuesta lista para que un humano la apruebe.' },
+  omnigent: { t: 'Omnigent', of: 'omnigent', s: 'Para el equipo técnico: combina y controla agentes de programación como Claude Code o Codex.', acc: C.violet, pieces: [
+    P('Cambiar de agente fácil', 'Beta', 'Pasar de un agente o modelo a otro es una línea de configuración.'),
+    P('Reglas fuera del prompt', 'Beta', 'Qué puede hacer el agente y cuándo pedir permiso, controlado por la plataforma.'),
+    P('Open source', 'Alpha', 'El proyecto abierto también corre fuera de Databricks.'),
+  ], ex: 'El equipo de datos usa un agente revisor de código. Si mañana conviene otro modelo, cambian una línea y las reglas de seguridad siguen igual.' },
+  uc: { t: 'Unity Catalog', of: 'unity-catalog', s: 'Un solo lugar para gobernar datos e IA: qué existe, qué significa, de dónde viene y quién lo puede usar.', acc: C.blue, pieces: [
+    P('Permisos', 'GA', 'Sobre tablas, archivos, modelos, herramientas y agentes, hasta filtrar filas o tapar columnas.'),
+    P('Significado del negocio', 'Preview', 'Glosario, dominios y métricas oficiales que usan personas e IA por igual.'),
+    P('Linaje y auditoría', 'GA', 'De dónde viene cada dato, quién lo usó y qué se rompe si algo cambia.'),
+    P('Calidad de datos', 'GA', 'Avisa si una tabla llegó tarde, vacía o con valores raros.'),
+    P('OpenSharing', 'GA', 'Compartir datos, modelos y skills con otras empresas sin copiarlos.', 'antes: Delta Sharing'),
+    P('Open source', 'GA', 'Unity Catalog es abierto (Linux Foundation): sin amarre a un proveedor.'),
+  ], ex: 'El analista de marketing de Quipu ve la tabla de clientes con el DNI tapado; riesgo la ve completa. Los agentes heredan exactamente esos mismos permisos.' },
+  gateway: { t: 'Unity AI Gateway', of: 'unity-ai-gateway', s: 'La puerta única por donde pasa todo el uso de IA: modelos, agentes y herramientas.', acc: C.blue, pieces: [
+    P('Una sola entrada', 'GA', 'Modelos internos y externos detrás de una misma puerta, con ruteo por costo o disponibilidad.'),
+    P('Presupuestos', 'GA', 'Límites y alertas de gasto por persona, equipo o proyecto.'),
+    P('Reglas y filtros', 'GA', 'Bloquea datos personales o contenido no permitido antes de que salga.'),
+    P('Registro de herramientas (MCP)', 'GA', 'Qué herramientas puede usar cada agente, aprobadas y auditadas.'),
+  ], ex: 'Si el chatbot de RR. HH. intenta mandar datos personales a un modelo externo, la regla lo bloquea; si el equipo se acerca a su presupuesto, recibe una alerta.', foot: 'En la documentación oficial aparece como “Unity Gateway”.' },
+  lakeflow: { t: 'Lakeflow', of: 'lakeflow', s: 'Trae los datos de cada sistema, los limpia y los mantiene al día, de forma automática.', acc: C.blue, pieces: [
+    P('Lakeflow Connect', 'GA', 'Conectores listos para ERPs, CRMs y bases de datos: SAP, Salesforce, SQL Server, Oracle…'),
+    P('Pipelines', 'GA', 'Describes cómo debe quedar el dato y la plataforma se encarga del resto.', 'antes: Delta Live Tables'),
+    P('Lakeflow Jobs', 'GA', 'Programa y encadena todo el proceso, con avisos si algo falla.', 'antes: Workflows'),
+    P('Designer', 'GA', 'Arma flujos de datos de forma visual, sin código.'),
+  ], ex: 'Cada noche Lakeflow trae las ventas de los 120 puntos de venta de Quipu, las limpia y deja la tabla lista antes de que abra la primera tienda.' },
+  lakehouse: { t: 'Lakehouse', of: 'lakehouse', s: 'El almacén donde viven todos los datos de la empresa, ordenados y listos para consultar.', acc: C.blue, pieces: [
+    P('Databricks SQL', 'GA', 'El motor de consultas: rápido, sin servidores que administrar y compatible con Power BI o Excel.'),
+    P('Todo tipo de dato', 'GA', 'Tablas, archivos, documentos, imágenes y eventos en tiempo real, en el mismo lugar.'),
+    P('Mantenimiento automático', 'GA', 'La plataforma ordena y optimiza las tablas según cómo se usan.'),
+    P('LakeBridge', 'GA', 'Ayuda a migrar desde un data warehouse anterior.'),
+  ], ex: 'Ventas, inventario, reclamos y manuales de Quipu están en el mismo lakehouse: Genie y los agentes consultan una sola fuente de verdad.' },
+  lakebase: { t: 'Lakebase', of: 'lakebase', s: 'Una base de datos Postgres dentro de Databricks para apps y agentes que necesitan responder al instante.', acc: C.blue, pieces: [
+    P('Postgres administrado', 'GA', 'Crece y se apaga solo según el uso.'),
+    P('Copias al instante', 'GA', 'Una copia de la base en menos de un segundo, para pruebas o para cada agente.'),
+    P('Datos del lakehouse en la app', 'GA', 'Las tablas analíticas se publican en Postgres para servirlas rápido.'),
+    P('Búsqueda dentro de Postgres', 'Beta', 'Lakebase Search: buscar por significado y por texto en una sola consulta.'),
+  ], ex: 'La app de Quipu consulta los puntos de una clienta en milisegundos desde Lakebase; el mismo dato llega al lakehouse para analítica.' },
+  infra: { t: 'Open Infrastructure', of: 'delta-lake', s: 'Formatos abiertos, cualquier nube, cualquier modelo: tus datos siguen siendo tuyos.', acc: C.green, pieces: [
+    P('Delta Lake', 'GA', 'Formato abierto de tablas creado por Databricks y donado a la Linux Foundation.', null, '<img src="assets/icons/delta-lake.svg" style="height:40px">'),
+    P('Apache Iceberg', 'GA', 'El otro gran formato abierto; Databricks lee y escribe ambos.', null, '<img src="assets/icons/apache-iceberg.svg" style="height:30px">'),
+    P('Cualquier nube', 'GA', 'AWS, Microsoft Azure y Google Cloud, con la misma experiencia.'),
+    P('Cualquier modelo', 'GA', 'Anthropic, OpenAI, Google, Meta, modelos abiertos o los tuyos.', null, '<span class="si" style="--src:url(assets/vendor/anthropic.svg);--s:30px;--c:#191919"></span><span class="si" style="--src:url(assets/vendor/openai.svg);--s:30px;--c:#000"></span><span class="si" style="--src:url(assets/vendor/googlegemini.svg);--s:30px;--c:#4285F4"></span><span class="si" style="--src:url(assets/vendor/meta.svg);--s:30px;--c:#0467DF"></span>'),
+  ], ex: 'Los datos de Quipu quedan en archivos abiertos dentro de su propia cuenta de nube: si mañana quiere leerlos con otra herramienta, puede.' },
+  aistack: { t: 'Servicios de IA por dentro', of: 'model-serving', s: 'Las piezas que usan Genie y los agentes cuando responden.', acc: C.navy, pieces: [
+    P('Model Serving', 'GA', 'Donde viven los modelos: los listos para usar (pago por uso), los externos y los propios.'),
+    P('AI Search', 'GA', 'El buscador de documentos: encuentra el párrafo correcto aunque uses otras palabras.', 'antes: Vector Search'),
+    P('AI Functions', 'GA', 'IA aplicada a miles de filas de una vez: clasificar, resumir, extraer.'),
+    P('MLflow', 'GA', 'Registra cada respuesta de un agente y mide su calidad. Open source.'),
+  ], ex: 'Cuando el agente de reclamos responde, AI Search encontró la política, Model Serving puso el modelo y MLflow guardó la traza para revisarla después.' },
 };
 
 const IND = {
@@ -341,14 +380,14 @@ function openModal(key, isInd) {
   const m = (isInd ? IND : MODAL)[key]; if (!m) return;
   const head = isInd
     ? `<div class="ico-tile" style="width:150px;height:96px;border-radius:20px;overflow:hidden" data-scene-inline>${`<svg viewBox="0 0 360 170" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%">${SCENE[key]}</svg>`}</div>`
-    : `<div class="ico-tile">${m.img ? `<img src="${(document.getElementById('omni-logo') || {}).src || 'assets/omnigent-favicon.svg'}" alt="Omnigent">` : icon(m.ic)}</div>`;
-  const chipCls = c => ({ GA: 'ga', Preview: 'pre', 'Private Preview': 'pre', Beta: 'beta', Alpha: 'beta', Nuevo: 'new', Anunciado: 'new' }[c] || '');
+    : `<div class="ico-tile">${m.of ? `<img src="assets/icons/${m.of}.svg" alt="">` : icon(m.ic)}</div>`;
+  const chipCls = c => ({ GA: 'ga', Preview: 'pre', 'Private Preview': 'pre', Beta: 'beta', Alpha: 'beta', Nuevo: 'new', Anunciado: 'new', Legacy: '' }[c] || '');
   modal.querySelector('.box').innerHTML = `
     <div class="mhead" style="--macc:${m.acc || C.green}"><span class="band"></span>${head}
       <div><h2>${m.t}</h2><div class="lead">${m.s}</div></div><button class="close" aria-label="Cerrar">×</button></div>
     <div class="mbody${m.pieces.length > 6 ? ' dense' : ''}">${m.pieces.map((p, i) => `<div class="piece" style="animation-delay:${.08 + i * .07}s"><h4>${p.n}${p.chip ? ` <span class="chip ${chipCls(p.chip)}">${p.chip}</span>` : ''}</h4>${p.was ? `<div class="was">${p.was}</div>` : ''}<p>${p.d}</p>${p.logos ? `<div style="display:flex;gap:14px;align-items:center;margin-top:12px;flex-wrap:wrap">${p.logos}</div>` : ''}</div>`).join('')}
       <div class="example" style="animation-delay:${.15 + m.pieces.length * .07}s"><span class="tag">Ejemplo</span><p>${m.ex}</p></div>
-      ${m.foot ? `<div class="mfoot">${m.foot}</div>` : ''}${isInd ? '' : '<div class="mfoot">Estados a noviembre 2026 · confirmar en release notes antes de comprometer un servicio en Preview o Beta.</div>'}</div>`;
+      ${m.foot ? `<div class="mfoot">${m.foot}</div>` : ''}${isInd ? '' : '<div class="mfoot">Confirma el estado en las release notes antes de comprometer un servicio en Preview o Beta.</div>'}</div>`;
   modal.querySelector('.close').onclick = closeModal;
   modal.classList.add('open');
 }
