@@ -94,6 +94,10 @@
   .hubn { position: absolute; width: 160px; height: 160px; border-radius: 50%; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; text-align: center; font: 700 19px/1.25 "DM Sans"; color: var(--navy); padding: 14px; }
   .hubc { position: absolute; display: flex; align-items: center; gap: 16px; background: #fff; border-radius: 99px; padding: 16px 30px 16px 20px; box-shadow: 0 20px 44px rgba(34,114,180,.2); font: 800 32px "DM Sans"; color: var(--navy); white-space: nowrap; }
   .hubc img { width: 56px; height: 56px; }
+  .mkt { background: #F9F7F4; border-radius: 18px; padding: 24px 28px; height: 240px; display: flex; flex-direction: column; }
+  .mkt b { font: 800 76px/1 "DM Sans"; color: #FF3621; letter-spacing: -.03em; }
+  .mkt p { font-size: 21px; color: var(--navy); margin-top: 12px; line-height: 1.35; flex: 1; }
+  .mkt small { font: 500 14px "DM Mono"; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
   .orb { width: 112px; height: 112px; margin: 0 auto; border-radius: 30px; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; }
   .orb img { width: 62px; height: 62px; }
   .orb.sm { width: 92px; height: 92px; border-radius: 24px; } .orb.sm img { width: 52px; height: 52px; }
@@ -173,6 +177,32 @@
     </div>
   </div>
   <div class="a speaker-qr" style="--d:1.4s"><img src="assets/qr-linkedin.png" alt="QR de LinkedIn de Daniel Portugal"><div><span class="kicker">Sigamos conectados</span><p>Encuéntrame en LinkedIn</p><span class="mono">Daniel Portugal</span></div></div>
+</section>
+
+<!-- ================================================================ 03 LA REALIDAD DEL MERCADO
+     Fuentes (consultadas 18-dic-2026):
+     95%  MIT NANDA, "The GenAI Divide: State of AI in Business 2025" (jul-2025): 95% de los pilotos de GenAI sin impacto medible en P&L.
+     +40% Gartner, nota de prensa 25-jun-2025: más del 40% de los proyectos de agentic AI se cancelarán a fines de 2027.
+     37%  Workday + Hanover Research, "Beyond Productivity" (ene-2026, 3.200 encuestados): ~37% del tiempo ahorrado se pierde en retrabajo.
+     60%  Gartner, nota de prensa 26-feb-2025: hasta 2026 se abandonará el 60% de los proyectos de IA sin datos AI-ready.
+     50%  Salesforce, Connectivity Benchmark Report 2026 (1.050 líderes de TI): la mitad de los agentes opera aislada.
+     84%  Dataiku / The Harris Poll, Global AI Confessions Report: CIO Edition 2026 (685 CIOs, jul-2026). El estudio previo (feb-2026, 600 CIOs) daba 82%.
+     Varias son encuestas patrocinadas por proveedores; se citan como referencia, no como verdad absoluta. -->
+<section class="slide dark" style="--acc:#FF3621" data-wipe="#1B3139">
+  <div class="kicker a">La realidad del mercado</div>
+  <h2 class="a" style="--d:.15s;margin-top:20px">La IA ya llegó. <span class="t-lava">Los resultados, todavía no.</span></h2>
+  <div class="abs" style="left:120px;right:120px;top:300px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px">
+    <div class="mkt a" data-fx="pop" style="--d:0.40s"><b>95%</b><p>de los pilotos de IA generativa no muestra impacto medible en resultados</p><small>MIT NANDA · The GenAI Divide</small></div>
+    <div class="mkt a" data-fx="pop" style="--d:0.52s"><b>+40%</b><p>de los proyectos de agentes de IA se cancelarán por costos, valor poco claro o falta de control</p><small>Gartner · predicción a 2027</small></div>
+    <div class="mkt a" data-fx="pop" style="--d:0.64s"><b>37%</b><p>del tiempo que ahorra la IA se pierde corrigiendo y revisando lo que produce</p><small>Workday · Beyond Productivity</small></div>
+    <div class="mkt a" data-fx="pop" style="--d:0.76s"><b>60%</b><p>de los proyectos de IA sin datos preparados para IA serán abandonados</p><small>Gartner · AI-ready data</small></div>
+    <div class="mkt a" data-fx="pop" style="--d:0.88s"><b>50%</b><p>de los agentes en las empresas trabaja aislado, sin compartir datos ni contexto</p><small>Salesforce · Connectivity Benchmark</small></div>
+    <div class="mkt a" data-fx="pop" style="--d:1.00s"><b>84%</b><p>de los CIOs dice que se crean agentes más rápido de lo que TI puede gobernarlos</p><small>Dataiku y The Harris Poll · encuesta a CIOs</small></div>
+  </div>
+  <div class="abs a" data-fx="up" style="--d:1.4s;left:120px;right:120px;top:830px;display:flex;align-items:center;gap:22px">
+    <img src="assets/icons/genie.svg" alt="" style="width:64px;height:64px">
+    <p style="font-size:27px;color:#E5ECEE">Casi todas las empresas ya usan IA, pero el trabajo casi no cambió. Lo que falta no es un mejor modelo: <b style="color:#FF5F46">es el contexto, los datos y el control.</b></p>
+  </div>
 </section>
 
 <!-- ================================================================ 03 EL PRACTICANTE -->
