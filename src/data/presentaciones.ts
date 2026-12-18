@@ -27,13 +27,13 @@ export const PRESENTACIONES: Presentacion[] = [
 		slug: 'databricks-ai-platform',
 		titulo: 'Data + AI Platform: la IA en Databricks',
 		descripcion: {
-			es: 'La IA en Databricks explicada sin tecnicismos y con ejemplos: por qué tantos proyectos de IA no dan resultados, qué se puede hacer, la familia Genie, la pila de servicios que lo hace posible (Lakeflow, Lakehouse, Lakebase, Unity Catalog, Unity AI Gateway, Agent Bricks), qué modelos se pueden usar, si tus datos están seguros, cuánto cuesta, cómo ponerle presupuesto, qué se necesita, los obstáculos más comunes y cómo empezar.',
-			en: 'AI in Databricks explained in plain language with examples: why so many AI projects fail to deliver, what you can do, the Genie family, the service stack behind it (Lakeflow, Lakehouse, Lakebase, Unity Catalog, Unity AI Gateway, Agent Bricks), which models you can use, whether your data is safe, what it costs, how to set budgets, what you need, the most common obstacles and how to start.',
+			es: 'La IA en Databricks explicada sin tecnicismos y con ejemplos: por qué tantos proyectos de IA no dan resultados, qué se puede hacer, la familia Genie, la pila de servicios que lo hace posible (Lakeflow, Lakehouse, Lakebase, Unity Catalog, Unity Ontology, Unity AI Gateway, Agent Bricks), qué modelos se pueden usar, si tus datos están seguros, cuánto cuesta, cómo ponerle presupuesto, qué se necesita, los obstáculos más comunes y cómo empezar.',
+			en: 'AI in Databricks explained in plain language with examples: why so many AI projects fail to deliver, what you can do, the Genie family, the service stack behind it (Lakeflow, Lakehouse, Lakebase, Unity Catalog, Unity Ontology, Unity AI Gateway, Agent Bricks), which models you can use, whether your data is safe, what it costs, how to set budgets, what you need, the most common obstacles and how to start.',
 		},
 		categoria: 'databricks',
 		fecha: '2026-12-15',
 		tags: ['IA', 'Genie', 'Unity Catalog', 'Costos'],
-		slides: 23,
+		slides: 25,
 	},
 	{
 		slug: 'databricks-data-engineer-associate',

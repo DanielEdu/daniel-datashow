@@ -164,12 +164,11 @@ const MODAL = {
     P('Campaign Agents', 'GA', 'Personalizan mensajes uno a uno con modelos pequeños y económicos.'),
   ], ex: 'La misma clienta aparece tres veces (web, tienda y app). CustomerLake la une en un solo perfil y le ofrece lo que suele comprar.' },
   genie: { t: 'Genie', of: 'genie', s: 'La familia de experiencias de IA para cada persona de la empresa: preguntar, crear, programar y operar.', acc: C.lava, pieces: [
-    P('Genie One', 'GA', 'El chat de la empresa, conectado a tus datos gobernados y a otras fuentes como Drive o SharePoint. Web y celular.', 'antes: Databricks One'),
+    P('Genie One', 'GA', 'El chat de la empresa, conectado a tus datos gobernados y a otras fuentes como Drive o SharePoint. En la web, en Slack, en Teams y en el celular (estos tres, en Preview o Beta).', 'antes: Databricks One'),
     P('Genie Agents', 'GA', 'Un experto en un tema, armado una vez y compartido con un equipo. Se publica en Slack o Teams.', 'antes: Genie Spaces'),
     P('Genie Code', 'GA', 'Compañero del equipo de datos: escribe, explica y arregla código y procesos.', 'antes: Databricks Assistant'),
     P('Genie ZeroOps', 'Preview', 'Vigila los procesos de fondo y propone el arreglo ya probado cuando algo falla.'),
     P('Genie App Builder', 'Private Preview', 'Crear aplicaciones describiéndolas en lenguaje natural.'),
-    P('Genie Ontology', 'Preview', 'Aprende qué significa cada cosa en tu negocio para que la IA no adivine.'),
   ], ex: 'Un jefe de tienda escribe en Teams "¿cuánto vendí ayer?"; Genie Agents responde. Si el proceso nocturno de ventas falló, ZeroOps ya dejó el arreglo listo para aprobar.' },
   agentbricks: { t: 'Agent Bricks', of: 'agent-bricks', s: 'Donde se construyen, prueban y publican los agentes que hacen tareas sobre tus datos.', acc: C.lava, pieces: [
     P('Supervisor Agent', 'GA', 'Coordina varios agentes y herramientas para resolver tareas de varios pasos.'),
@@ -187,6 +186,7 @@ const MODAL = {
   uc: { t: 'Unity Catalog', of: 'unity-catalog', s: 'Un solo lugar para gobernar datos e IA: qué existe, qué significa, de dónde viene y quién lo puede usar.', acc: C.blue, pieces: [
     P('Permisos', 'GA', 'Sobre tablas, archivos, modelos, herramientas y agentes, hasta filtrar filas o tapar columnas.'),
     P('Significado del negocio', 'Preview', 'Glosario, dominios y métricas oficiales que usan personas e IA por igual.'),
+    P('Unity Ontology', 'Nuevo', 'El contexto para cualquier agente: junta lo que defines y lo que aprende del uso, y elige el dato más confiable.', 'antes: Genie Ontology'),
     P('Linaje y auditoría', 'GA', 'De dónde viene cada dato, quién lo usó y qué se rompe si algo cambia.'),
     P('Calidad de datos', 'GA', 'Avisa si una tabla llegó tarde, vacía o con valores raros.'),
     P('OpenSharing', 'GA', 'Compartir datos, modelos y skills con otras empresas sin copiarlos.', 'antes: Delta Sharing'),
