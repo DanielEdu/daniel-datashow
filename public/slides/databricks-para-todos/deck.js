@@ -117,9 +117,9 @@ ICON.hourglass = `<path d="M13 6h22M13 42h22" stroke="#fff" stroke-width="3.6" s
 ICON.bolt = `<path d="M27 3L11 27h11l-3 18 18-26H26z" fill="#fff"/>`;
 ICON.mail = `<rect x="5" y="10" width="38" height="28" rx="5" fill="none" stroke="#fff" stroke-width="3.4"/><path d="M7 13l17 13 17-13" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
 ICON.dbmark = `<g transform="translate(4 4) scale(1.667)"><path d="M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z" fill="${C.lava}"/></g>`;
-/* Íconos oficiales de producto: SVG originales de databricks.com (assets/icons/), descargados 21-dic-2026.
-   Unity Ontology: icon-unity-ontology_0.svg de databricks.com/product/unity-ontology. El resto, por el catálogo
-   oieduardorabelo.github.io/databricks-architecture-icons (slug → sourceUrl oficial). */
+/* Íconos oficiales de producto: familia 2026 de databricks.com (icon-*.svg de las páginas de producto:
+   /product/genie, /product/platform, /product/unity-ontology), revisados 21-dic-2026. Lakewatch no se publica
+   en SVG: vector fiel al ícono de la imagen og de /product/lakewatch. Multicloud: primary-icon-orange-multicloud. */
 const OFFICIAL = { aibi: 'ai-bi', apps: 'databricks-apps', lakewatch: 'lakewatch', customerlake: 'customerlake', genie: 'genie', geniecode: 'genie-code', agentbricks: 'agent-bricks', ontology: 'unity-ontology', uc: 'unity-catalog', gateway: 'unity-ai-gateway', lakeflow: 'lakeflow', lakehouse: 'data-warehousing', lakebase: 'lakebase', cloud: 'multicloud' };
 const icon = k => OFFICIAL[k] ? `<img class="oi" src="assets/icons/${OFFICIAL[k]}.svg" alt="">` : `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${ICON[k] || ''}</svg>`;
 
