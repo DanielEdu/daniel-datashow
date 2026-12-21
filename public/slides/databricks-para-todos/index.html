@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Databricks para todos</title>
-<!-- v1.2 · creado 23-oct-2026 · actualizado 23-oct-2026 · Daniel Portugal, Talento Para Ti
+<!-- v1.3 · creado 23-oct-2026 · actualizado 21-dic-2026 (Unity Ontology, antes Genie Ontology; Knowledge Assistant y Supervisor Agent pasan a legacy; íconos de producto oficiales de databricks.com en assets/icons/) · Daniel Portugal, Talento Para Ti
      Navegación: ← → / espacio · R repite la animación · F pantalla completa · clic en piezas para ver el detalle -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;800&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="deck.css?v=1.2">
+<link rel="stylesheet" href="deck.css?v=1.3">
 <style>
-  span[data-icon] > svg { width: 100%; height: 100%; display: block; }
+  span[data-icon] > svg, span[data-icon] > img.oi { width: 100%; height: 100%; display: block; object-fit: contain; }
   .pp { width: 110px; } .pp svg { width: 100%; height: auto; display: block; }
   .pp.sm { width: 84px; } .pp.lg { width: 150px; } .pp.xl { width: 200px; }
   @keyframes truck { 0% { transform: translateX(-130px); } 100% { transform: translateX(380px); } }
@@ -628,7 +628,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:22px;padding:0 40px">
         <span style="flex:1;height:2px;background:#F5C9BF"></span>
-        <div class="comp" data-modal="ontology" style="padding:6px 18px 6px 6px"><div class="ico-tile" data-icon="ontology" style="width:52px;height:52px"></div><b style="font-size:25px">Genie Ontology</b></div>
+        <div class="comp" data-modal="ontology" style="padding:6px 18px 6px 6px"><div class="ico-tile" data-icon="ontology" style="width:52px;height:52px"></div><b style="font-size:25px">Unity Ontology</b></div>
         <span style="flex:1;height:2px;background:#F5C9BF"></span>
       </div>
     </div>
@@ -655,7 +655,7 @@
       <div style="flex:1;display:flex;align-items:center;justify-content:space-between;font-size:20px;font-weight:600">
         <span>Open Format Data Lake</span>
         <span style="display:flex;align-items:center;gap:10px"><img src="assets/deltalake-logo.svg" style="height:34px" alt=""> Delta Lake</span>
-        <span style="display:flex;align-items:center;gap:8px;color:#2272B4"><span data-icon="iceberg" style="width:34px;height:34px;display:block"></span>Iceberg</span>
+        <img src="assets/icons/apache-iceberg.svg" style="height:34px;display:block" alt="Apache Iceberg">
         <span style="display:flex;align-items:center;gap:8px"><span data-icon="cloud" style="width:30px;height:30px;display:inline-block;flex:none"></span>Any Cloud</span><span style="display:flex;align-items:center;gap:8px"><span data-icon="model" style="width:30px;height:30px;display:inline-block;flex:none"></span>Any Model</span><span style="display:flex;align-items:center;gap:8px"><span data-icon="data" style="width:30px;height:30px;display:inline-block;flex:none"></span>Any Data</span>
       </div>
     </div>
@@ -772,7 +772,7 @@
     <div class="card a" data-fx="flip" style="--d:.4s;height:450px;display:flex;flex-direction:column;gap:14px">
       <svg viewBox="0 0 120 120" style="width:110px;height:110px"><circle cx="60" cy="60" r="56" fill="#2E4C56"/><g class="loop spin" style="transform-origin:60px 60px"><circle cx="60" cy="20" r="9" fill="#3CCB97"/><circle cx="96" cy="74" r="9" fill="#4C9BE8"/><circle cx="24" cy="74" r="9" fill="#FFAB00"/></g><circle cx="60" cy="60" r="20" fill="#FF3621"/></svg>
       <h3 style="color:#fff;font-size:40px">Context</h3>
-      <p style="font-size:23px">La IA entiende <b>tu negocio</b>: tus datos, métricas y documentos, con Unity Catalog y Genie Ontology. Menos alucinación, más respuestas útiles.</p>
+      <p style="font-size:23px">La IA entiende <b>tu negocio</b>: tus datos, métricas y documentos, con Unity Catalog y Unity Ontology. Menos alucinación, más respuestas útiles.</p>
     </div>
     <div class="card a" data-fx="flip" style="--d:.6s;height:450px;display:flex;flex-direction:column;gap:14px">
       <svg viewBox="0 0 120 120" style="width:110px;height:110px"><circle cx="60" cy="60" r="56" fill="#2E4C56"/><path d="M60 22l30 12v22c0 20-14 34-30 42-16-8-30-22-30-42V34z" fill="#4C9BE8"/><path class="a" data-fx="draw" pathLength="1" style="--d:1.2s" d="M46 60l10 10 20-22" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1034,6 +1034,6 @@
   cf.innerHTML = s;
 })();
 </script>
-<script src="deck.js?v=1.2"></script>
+<script src="deck.js?v=1.4"></script>
 </body>
 </html>

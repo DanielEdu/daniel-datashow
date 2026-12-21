@@ -117,7 +117,11 @@ ICON.hourglass = `<path d="M13 6h22M13 42h22" stroke="#fff" stroke-width="3.6" s
 ICON.bolt = `<path d="M27 3L11 27h11l-3 18 18-26H26z" fill="#fff"/>`;
 ICON.mail = `<rect x="5" y="10" width="38" height="28" rx="5" fill="none" stroke="#fff" stroke-width="3.4"/><path d="M7 13l17 13 17-13" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
 ICON.dbmark = `<g transform="translate(4 4) scale(1.667)"><path d="M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z" fill="${C.lava}"/></g>`;
-const icon = k => `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${ICON[k] || ''}</svg>`;
+/* Íconos oficiales de producto: SVG originales de databricks.com (assets/icons/), descargados 21-dic-2026.
+   Unity Ontology: icon-unity-ontology_0.svg de databricks.com/product/unity-ontology. El resto, por el catálogo
+   oieduardorabelo.github.io/databricks-architecture-icons (slug → sourceUrl oficial). */
+const OFFICIAL = { aibi: 'ai-bi', apps: 'databricks-apps', lakewatch: 'lakewatch', customerlake: 'customerlake', genie: 'genie', geniecode: 'genie-code', agentbricks: 'agent-bricks', ontology: 'unity-ontology', uc: 'unity-catalog', gateway: 'unity-ai-gateway', lakeflow: 'lakeflow', lakehouse: 'data-warehousing', lakebase: 'lakebase', cloud: 'multicloud' };
+const icon = k => OFFICIAL[k] ? `<img class="oi" src="assets/icons/${OFFICIAL[k]}.svg" alt="">` : `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${ICON[k] || ''}</svg>`;
 
 /* logos oficiales (monocromos) de simple-icons vía CDN; los demás son archivos en assets/ */
 const DB_MARK = 'M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z';
@@ -156,28 +160,28 @@ const MODAL = {
     P('Sin copiar datos a otra herramienta', '', 'El perfil vive en tu lakehouse: el mismo dato sirve a marketing, riesgo y servicio.'),
   ], ex: 'Una cadena de retail descubre que “María P.”, “maria.perez@…” y el teléfono de la tarjeta de puntos son la misma persona; la siguiente campaña le ofrece lo que compra, no lo que ya tiene.' },
   genie: { t: 'Genie', s: 'La familia de experiencias de IA para cada persona de la empresa: preguntar, crear, programar y operar.', ic: 'genie', acc: C.lava, pieces: [
-    P('Genie One', 'GA', 'Compañero de trabajo con IA conectado a tus datos gobernados y a 50+ fuentes (Salesforce, Drive, SharePoint). Responde, crea documentos y ejecuta tareas. Tiene app móvil.', 'antes: Databricks One'),
+    P('Genie One', 'GA', 'Compañero de trabajo con IA conectado a tus datos gobernados y a 50+ fuentes (Salesforce, Drive, SharePoint). Responde, crea documentos y ejecuta tareas. Se usa también desde el celular, Slack y Teams.', 'antes: Databricks One'),
     P('Genie Agents', 'GA', 'Cualquiera convierte una conversación en un agente reutilizable y lo publica en Slack o Microsoft Teams.', 'antes: Genie Spaces'),
     P('Genie Code', 'GA', 'Agente de programación que entiende tu plataforma: escribe pipelines, SQL, notebooks y corrige errores.', 'antes: Databricks Assistant'),
     P('Genie ZeroOps', 'Preview', 'Agente de fondo que vigila pipelines y modelos, encuentra la causa de una falla y propone el arreglo ya probado.'),
     P('Genie App Builder', 'Private Preview', 'Crear aplicaciones de datos e IA describiéndolas en lenguaje natural.'),
-    P('Genie Ontology', 'Preview', 'Grafo de conocimiento del negocio que da contexto a todos los agentes en milisegundos.'),
   ], ex: 'Un jefe de planta escribe en Teams: “¿qué línea tuvo más paradas esta semana y por qué?”. Genie Agents consulta las tablas de producción, responde con un gráfico y, si un pipeline falló de noche, ZeroOps ya dejó el arreglo propuesto para aprobar.' },
-  ontology: { t: 'Genie Ontology', s: 'La capa de contexto: qué significa cada cosa en tu negocio, para que la IA no adivine.', ic: 'ontology', acc: C.lava, pieces: [
-    P('Grafo de conocimiento automático', 'Preview', 'Se construye solo a partir de tablas, métricas, uso y documentos, con el algoritmo OntoRank.'),
-    P('Contexto en milisegundos', 'Preview', 'Los agentes recuperan definiciones y relaciones al instante en vez de explorar el catálogo durante minutos.'),
-    P('Unido a la semántica de Unity Catalog', '', 'Business Glossary, dominios y métricas certificadas alimentan la ontología.'),
+  ontology: { t: 'Unity Ontology', s: 'La capa de contexto de Unity Catalog: qué significa cada cosa en tu negocio, para que la IA no adivine.', ic: 'ontology', acc: C.lava, pieces: [
+    P('Lo que tú defines', 'Nuevo', 'Métricas, dominios, páginas y datos certificados en Unity Catalog, más los Genie Agents curados por el equipo.', 'antes: Genie Ontology'),
+    P('Lo que aprende del uso', 'Nuevo', 'Toma definiciones de dashboards, consultas SQL (también de dbt) y reportes de Power BI, sin que nadie las escriba.'),
+    P('OntoRank', 'Nuevo', 'Para cada pregunta elige el dato más confiable: lo definido gana sobre lo aprendido, y si hay duda el agente pregunta.'),
+    P('Para cualquier agente', 'Nuevo', 'Genie One y Genie Code lo usan solos; Claude, ChatGPT o Cursor se conectan por MCP, siempre con los permisos de cada persona.'),
   ], ex: 'Cuando alguien pregunta por “clientes activos”, la ontología sabe que en esta empresa significa “con al menos una transacción en 90 días” y qué tabla certificada usar.' },
   agentbricks: { t: 'Agent Bricks', s: 'La plataforma abierta para construir, desplegar, optimizar y gobernar agentes de IA sobre tus datos.', ic: 'agentbricks', acc: C.lava, pieces: [
-    P('Knowledge Assistant', 'GA', 'Asistente de preguntas y respuestas sobre documentos (manuales, contratos, políticas) con citas a la fuente.'),
-    P('Supervisor Agent', 'GA', 'Orquesta varios agentes, Genie Agents y herramientas MCP para resolver tareas de varios pasos.'),
+    P('Agent Bricks CLI', 'Beta', 'La vía para agentes nuevos en código: parte de una plantilla (LangGraph u OpenAI Agents SDK) y con un comando lo despliega en Agent Runtime.'),
+    P('Knowledge Assistant y Supervisor Agent', 'Legacy', 'Desde el 12 de octubre de 2026 ya no se crean nuevos. Sin código se usan Genie Agents; con código, Agent Bricks CLI.'),
     P('Document Intelligence', 'Nuevo', 'Extraer y estructurar información de documentos: facturas, formularios, PDFs escaneados.'),
-    P('Agentes a medida', 'GA', 'Con LangGraph, OpenAI Agents SDK o LlamaIndex, envueltos en la interfaz de MLflow y desplegados como endpoint o como App.'),
+    P('Agentes a medida', 'GA', 'Con LangGraph, OpenAI Agents SDK o LlamaIndex, envueltos en la interfaz de MLflow y desplegados como endpoint o en Agent Runtime.'),
     P('Databricks AI Search', 'GA', 'Búsqueda vectorial, por palabras clave (BM25), híbrida y con reranking para RAG.', 'antes: Mosaic AI Vector Search'),
     P('Model Serving + Foundation Model APIs', 'GA', 'Modelos propios, abiertos o externos (Anthropic, OpenAI, Gemini, Llama…) servidos como endpoint, con pago por token.'),
     P('Memoria administrada para agentes', 'Beta', 'Memoria de largo plazo por usuario guardada como objeto de Unity Catalog.'),
     P('MLflow 3', 'GA', 'Trazas, evaluación con jueces automáticos y monitoreo de calidad de cada agente.'),
-  ], ex: 'Una aseguradora crea un Knowledge Assistant sobre 4.000 pólizas en PDF. Agent Bricks genera preguntas de prueba, compara varios modelos y elige el de mejor calidad por costo; el agente responde citando la cláusula exacta.', foot: 'Pilares: Choice (cualquier modelo) · Context (datos + MCP + memoria) · Control (Unity AI Gateway).' },
+  ], ex: 'Una aseguradora crea un agente sobre 4.000 pólizas en PDF. Agent Bricks genera preguntas de prueba, compara varios modelos y elige el de mejor calidad por costo; el agente responde citando la cláusula exacta.', foot: 'Pilares: Choice (cualquier modelo) · Context (datos + MCP + memoria) · Control (Unity AI Gateway).' },
   omnigent: { t: 'Omnigent', s: 'Meta-harness open source: combina, controla y comparte agentes como Claude Code, Codex o los tuyos.', img: 'omni', acc: C.violet, pieces: [
     P('Composición', 'Beta', 'Cambiar de Claude Code a Codex u otro harness es una línea de configuración; se combinan modelos y técnicas sin reescribir.'),
     P('Control', 'Beta', 'Políticas con estado aplicadas en la capa del harness, no en el prompt: qué puede hacer el agente y cuándo pedir permiso.'),
@@ -195,6 +199,7 @@ const MODAL = {
     P('Semantics', 'Preview', 'Business Glossary, Domains y Metrics: definiciones oficiales del negocio reutilizables por personas e IA.'),
     P('Observability', 'GA', 'Linaje automático de columna a dashboard, auditoría, system tables de uso y costo, y Data quality monitoring.', 'antes: Lakehouse Monitoring'),
     P('OpenSharing', 'GA', 'Compartir datos, modelos y skills de agentes con otras empresas o plataformas, sin copiarlos. Compatible con Iceberg REST.', 'antes: Delta Sharing'),
+    P('Unity Ontology', 'Nuevo', 'El significado de tu negocio para cualquier agente: junta lo que defines y lo que aprende del uso.', 'antes: Genie Ontology'),
     P('Catalog Explorer', 'GA', 'La interfaz para buscar, entender y pedir acceso a los activos de datos.', 'antes: Data Explorer'),
     P('Open source', 'GA', 'Unity Catalog es abierto (Linux Foundation): sin amarre a un proveedor.'),
   ], ex: 'El analista de marketing ve la tabla de clientes con el DNI enmascarado; riesgo la ve completa. Si alguien cambia una columna, el linaje muestra en segundos qué dashboards y agentes se afectan.' },
@@ -228,7 +233,7 @@ const MODAL = {
   ], ex: 'La app móvil consulta el saldo de puntos de un cliente en 5 ms desde Lakebase; el mismo dato llega al lakehouse para analítica sin un ETL aparte.' },
   infra: { t: 'Open Infrastructure', s: 'Formatos abiertos, cualquier nube, cualquier modelo, cualquier dato: tus datos siguen siendo tuyos.', ic: 'cloud', acc: C.green, pieces: [
     P('Delta Lake', 'GA', 'Formato abierto de tablas con transacciones, versiones y viaje en el tiempo. Creado por Databricks y donado a la Linux Foundation.', null, `<img src="assets/deltalake-logo.svg" style="height:40px">`),
-    P('Apache Iceberg v3', 'GA', 'Tablas Iceberg administradas, interoperables con Delta en la misma capa (UniForm).', null, `<svg width="40" height="40" viewBox="0 0 48 48">${ICON.iceberg}</svg>`),
+    P('Apache Iceberg v3', 'GA', 'Tablas Iceberg administradas, interoperables con Delta en la misma capa (UniForm).', null, `<img src="assets/icons/apache-iceberg.svg" style="height:34px" alt="Apache Iceberg">`),
     P('Any Cloud', 'GA', 'AWS, Microsoft Azure (Azure Databricks) y Google Cloud, con la misma experiencia.', null, `<img src="assets/aws-logo.svg" style="height:30px"><svg width="34" height="34" viewBox="0 0 48 48"><path d="M17 6h11L16 42H5z" fill="#0A5BA8"/><path d="M30 14l13 28H21l13-4z" fill="#2A8DE0"/></svg><img src="assets/google-cloud-logo.svg" style="height:24px">`),
     P('Any Model', 'GA', 'Modelos de Anthropic, OpenAI, Google, Meta y abiertos, o los tuyos.', null, `<span class="si" style="--src:url(${SI('anthropic')});--s:30px;--c:#191919"></span><span class="si" style="--src:url(${SI('openai')});--s:30px;--c:#000"></span><span class="si" style="--src:url(${SI('googlegemini')});--s:30px;--c:#4285F4"></span><span class="si" style="--src:url(${SI('meta')});--s:30px;--c:#0467DF"></span>`),
     P('Any Data', 'GA', 'Tablas, archivos, JSON, documentos, imágenes, audio y streaming en el mismo lugar.', null, `<span class="si" style="--src:url(${SI('apacheparquet')});--s:30px;--c:#50ABF1"></span><span class="si" style="--src:url(${SI('apachekafka')});--s:30px;--c:#231F20"></span><span class="si" style="--src:url(${SI('json')});--s:30px;--c:#000"></span>`),
@@ -260,7 +265,7 @@ const IND = {
     P('Mantenimiento predictivo', '', 'Sensores de camiones, molinos y chancadoras para anticipar fallas antes de que paren la operación.'),
     P('Control de proceso', '', 'Ley del mineral, recuperación y consumo de agua y energía en tablero casi en tiempo real.'),
     P('Seguridad', '', 'Fatiga de operadores, geocercas y alertas de zonas de riesgo.'),
-    P('Conocimiento técnico', '', 'Knowledge Assistant sobre manuales y procedimientos para los turnos de mantenimiento.'),
+    P('Conocimiento técnico', '', 'Un Genie Agent sobre manuales y procedimientos para los turnos de mantenimiento.'),
   ], ex: 'La vibración de un rodamiento sube 18 %: el modelo predice falla en 6 días y Lakeflow Jobs crea la orden de trabajo para la parada programada.' },
   energia: { t: 'Energía y utilities', s: 'Equilibrar demanda, red y renovables.', pieces: [
     P('Pronóstico de demanda', '', 'Por hora y zona, con clima, calendario y consumo histórico.'),
