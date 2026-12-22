@@ -61,10 +61,10 @@ export const m4: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A notebook task named `ingest` loads new records and must tell the rest of the job how many rows it loaded. The next step should run the `transform` task only when at least one new row arrived.\n\nWhich design implements this with Lakeflow Jobs features?',
 				options: [
-					'Write the count to a widget in `ingest` and have `transform` read the same widget',
-					'Store the count in a global Python variable that `transform` imports from the `ingest` notebook',
-					'Add a For each task over the row count and nest `transform` inside it',
-					'Publish the count with `dbutils.jobs.taskValues.set` and add an If/else condition task comparing `{{tasks.ingest.values.row_count}}` to 0 before `transform`',
+					'Write the count to a widget in `ingest` and have `transform` read that same widget before it processes the data',
+					'Store the count in a global Python variable that `transform` imports from the `ingest` notebook and checks',
+					'Add a For each task that iterates over the row count and nest `transform` inside it as the repeated task',
+					'Publish the count with `dbutils.jobs.taskValues.set` and check it in an If/else task before `transform`',
 				],
 				answer: 3,
 				explanation:
@@ -78,10 +78,10 @@ export const m4: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A partner uploads a batch of 200 CSV files into a Unity Catalog volume. The files land one after another over about three minutes, several times a day at unpredictable times. A file arrival trigger starts the job, but each batch causes many runs that each process only a few files.\n\nWhich change should the data engineer make?',
 				options: [
-					'Replace the file arrival trigger with a scheduled trigger every minute',
+					'Replace the file arrival trigger with a scheduled trigger that runs the job every minute',
 					'Set **Wait after last change in seconds** to a value larger than the gap between files in a batch',
-					'Set max concurrent runs to 200 so every file gets its own parallel run',
-					'Switch to a continuous trigger so the job never stops polling',
+					'Set max concurrent runs to 200 so every file in a batch is processed by its own parallel run',
+					'Switch to a continuous trigger so the job stays active and never stops polling the volume',
 				],
 				answer: 1,
 				explanation:
@@ -216,7 +216,7 @@ export const m4: QuestionRound[] = [
 				stem: 'Every night a team must (1) run a Lakeflow pipeline that refreshes silver tables, (2) run a SQL query that builds a gold summary table with the results, and (3) refresh an AI/BI dashboard and send a snapshot to subscribers. Each step needs the previous one to finish successfully.\n\nHow should the data engineer build the job?',
 				options: [
 					'A pipeline task, then a SQL query task that depends on it, then a dashboard task that depends on the SQL task',
-					'One notebook task that calls the pipeline, the query and the dashboard through REST calls',
+					'One notebook task that calls the pipeline, the query and the dashboard in order through REST API calls',
 					'Three separate jobs scheduled 30 minutes apart so each one finds the data ready',
 					'A dashboard task first, so it caches the results, followed by the pipeline and SQL tasks',
 				],
@@ -249,7 +249,7 @@ export const m4: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A job is scheduled every 10 minutes. Some runs take 20 minutes, so a new scheduled run starts while the previous one is still writing to the same Delta table. The team wants runs not to overlap and does not want to lose the scheduled runs.\n\nWhich setting should the data engineer use?',
 				options: [
-					'Keep max concurrent runs at 1 and enable queueing, so a new run waits for the active one',
+					'Keep max concurrent runs at 1 and enable queueing for the job',
 					'Set max concurrent runs to 5 so up to five runs can overlap safely',
 					'Disable queueing so extra runs are skipped and the table is protected',
 					'Replace the schedule with a manual trigger started by the team',
@@ -291,7 +291,7 @@ export const m4: QuestionRound[] = [
 				objective: O4,
 				kind: 'scenario',
 				stem: 'A team runs a Structured Streaming query that must be active around the clock to keep a bronze table within seconds of the source. They want it to restart automatically after any failure, without anyone starting it by hand, and without a schedule that could leave gaps between runs.\n\nWhich trigger type should the data engineer choose?',
-				options: ['Scheduled, with a cron expression every minute', 'File arrival, monitoring the source location', 'Table update, monitoring the bronze table', 'Continuous'],
+				options: ['Scheduled', 'File arrival', 'Table update', 'Continuous'],
 				answer: 3,
 				explanation:
 					'A continuous trigger keeps one run of the job active at all times and starts a new one when the run ends or fails, so there are no gaps. A scheduled trigger starts discrete runs and a frequent cron still leaves gaps and restarts overhead. File arrival and table update fire per event and end after processing, and a table update trigger on the bronze table would also create a loop with the job that writes to it.',

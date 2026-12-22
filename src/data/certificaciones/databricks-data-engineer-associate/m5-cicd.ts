@@ -18,14 +18,14 @@ export const m5: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A data engineer works in a Databricks Git folder cloned from a GitHub repository. They created a feature branch, edited two notebooks and want the team lead to review the change before it is merged into `main`.\n\nWhat is the correct way to get the change reviewed?',
 				options: [
-					'Use the **Create pull request** button in the Git dialog of the Git folder',
+					'Share the Git folder with the team lead and ask them to approve the change there before committing',
 					'Use **Commit & Push** to push the branch, then open the pull request in the Git provider',
 					'Use **Pull** with `main` selected, which opens a review request for the branch',
 					'Use **Merge** in the Git dialog to merge the branch into `main` and ask for review afterwards',
 				],
 				answer: 1,
 				explanation:
-					'The Git dialog of a Git folder supports branch operations, Commit & Push, Pull, Merge, Rebase and conflict resolution, but pull requests are created in the Git provider (GitHub, Azure DevOps and others) once the branch has been pushed. Pull only brings remote changes into the folder. Merging locally into `main` skips the review the team lead needs.',
+					'The Git dialog of a Git folder supports branch operations, Commit & Push, Pull, Merge, Rebase and conflict resolution, but pull requests are created in the Git provider (GitHub, Azure DevOps and others) once the branch has been pushed. Sharing the folder grants access, not a review workflow. Pull only brings remote changes into the folder. Merging locally into `main` skips the review the team lead needs.',
 				trap: 'Databricks Git folders never create pull requests. Push the branch, then open the PR in the Git provider.',
 				docs: ['https://docs.databricks.com/aws/en/repos/git-operations-with-repos', 'https://docs.databricks.com/aws/en/repos/ci-cd-techniques-with-repos'],
 			},
@@ -68,7 +68,7 @@ targets:
 				kind: 'scenario',
 				stem: 'A team deployed a bundle to a `dev` target that uses `mode: development`. The job has a cron schedule, but the engineer notices that it never starts at the scheduled time. The deployed job name starts with `[dev jlopez]`.\n\nWhat explains this behavior?',
 				options: [
-					'Development mode pauses schedules and triggers of the deployed resources, so the job must be run manually or unpaused explicitly',
+					'Development mode pauses schedules and triggers of the deployed resources',
 					'The deployment failed silently, because the cron expression is only valid in production mode',
 					'Development targets use a different time zone than the workspace, so the schedule is shifted by a day',
 					'The `[dev jlopez]` prefix disables the job until a workspace admin approves it',
@@ -85,7 +85,7 @@ targets:
 				kind: 'scenario',
 				stem: 'A team wants a CI pipeline that runs when a pull request is merged into `main`. It must catch configuration errors before touching the workspace, update the production resources, and then trigger the nightly job once so the team can see the result.\n\nWhich sequence of commands should the pipeline run?',
 				options: [
-					'`databricks bundle run -t prod`, then `databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`',
+					'`databricks bundle run -t prod <job_key>`, then `databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`',
 					'`databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`, then `databricks bundle summary -t prod`',
 					'`databricks bundle validate -t prod`, then `databricks bundle deploy -t prod`, then `databricks bundle run -t prod <job_key>`',
 					'`databricks bundle destroy -t prod`, then `databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`',
@@ -113,9 +113,9 @@ targets:
 				},
 				options: [
 					'The deployment fails validation because the current Git branch does not match `main`, unless `--force` is used',
-					'The deployment succeeds and the job runs from the feature branch code',
-					'The deployment succeeds but all schedules in the target are paused',
-					'The deployment is redirected to the `dev` target because the branch is not `main`',
+					'The deployment succeeds and the production job runs with the code from the feature branch',
+					'The deployment succeeds, but all schedules and triggers in the `prod` target are left paused',
+					'The deployment is automatically redirected to a `dev` target because the current branch is not `main`',
 				],
 				answer: 0,
 				explanation:
@@ -172,7 +172,7 @@ resources:
 				},
 				options: [
 					'It stores the warehouse name in a secret scope that the job reads at run time',
-					'It resolves the id of the warehouse named `Shared SQL` in the target workspace when the bundle is deployed',
+					'It resolves the id of the warehouse named `Shared SQL` at deploy time',
 					'It creates a new warehouse called `Shared SQL` in every target during deployment',
 					'It restricts the job so it can run only while the warehouse called `Shared SQL` is running',
 				],
@@ -189,7 +189,7 @@ resources:
 				stem: 'A bundle has dev and prod targets. The team adds a `test` target that must deploy the same jobs with names starting with `[test] ` and with all schedules paused, so test deployments do not run on their own. The target must not use `mode: development`.\n\nWhich configuration fits best?',
 				options: [
 					'Copy every job definition into the test target and edit the names and schedules by hand',
-					'Use `mode: production` with `run_as` set to a service principal and hope that triggers stay paused',
+					'Use `mode: production` with `run_as` set to a service principal and rely on production mode to keep the triggers paused',
 					'Create a separate bundle for test with its own `databricks.yml` and a branch per environment',
 					'Add `presets` to the test target with `name_prefix: "[test] "` and `trigger_pause_status: PAUSED`',
 				],
