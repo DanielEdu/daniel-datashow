@@ -2,9 +2,8 @@
 // Test estilo examen. HTML generado en el servidor + script liviano (sin framework).
 // Modo Estudio: feedback al responder. Modo Examen: se corrige al final.
 // El mejor puntaje se guarda en localStorage con la llave data-key.
-import { Code } from 'astro:components';
+import QuestionCard from './QuestionCard.astro';
 import type { Question } from '../../data/certificaciones/types';
-import { inlineMd, paragraphs } from './i18n';
 
 interface Props {
 	storageKey: string; // cert:<cert>:<module>:<round>
@@ -23,10 +22,6 @@ const L =
 				retry: 'Reintentar (opciones mezcladas)',
 				correct: 'Correcta',
 				wrong: 'Incorrecta',
-				answer: 'Respuesta',
-				why: 'Por qué',
-				trap: 'Trampa',
-				docs: 'Docs',
 				score: 'Puntaje',
 				best: 'Mejor',
 				unanswered: 'sin responder',
@@ -40,16 +35,11 @@ const L =
 				retry: 'Retry (shuffled options)',
 				correct: 'Correct',
 				wrong: 'Incorrect',
-				answer: 'Answer',
-				why: 'Why',
-				trap: 'Trap',
-				docs: 'Docs',
 				score: 'Score',
 				best: 'Best',
 				unanswered: 'unanswered',
 				pace: '≈ 2 min per question on the exam',
 			};
-const letters = ['A', 'B', 'C', 'D'];
 ---
 
 <section
@@ -77,52 +67,9 @@ const letters = ['A', 'B', 'C', 'D'];
 	<ol class="quiz-list">
 		{
 			questions.map((q, qi) => (
-				<li class="q" data-answer={q.answer} data-id={q.id}>
+				<li class="q" data-answer={JSON.stringify(([] as number[]).concat(q.answer))} data-id={q.id}>
 					<div class="q-num">{qi + 1}</div>
-					<div class="q-body">
-						<div class="q-stem" set:html={paragraphs(q.stem)} />
-						{q.code && (
-							<div class="q-code">
-								<Code
-									code={q.code.src}
-									lang={q.code.lang === 'text' ? 'plaintext' : q.code.lang}
-									themes={{ light: 'github-light', dark: 'github-dark' }}
-									defaultColor="dark"
-								/>
-							</div>
-						)}
-						<div class="q-opts">
-							{q.options.map((o, oi) => (
-								<button type="button" class="q-opt" data-i={oi} aria-pressed="false">
-									<span class="q-letter">{letters[oi]}</span>
-									<span class="q-text" set:html={inlineMd(o)} />
-								</button>
-							))}
-						</div>
-						<div class="q-feedback" hidden aria-live="polite">
-							<p class="q-verdict" />
-							<div class="q-why">
-								<strong>{L.why}:</strong> <span set:html={inlineMd(q.explanation)} />
-							</div>
-							{q.trap && (
-								<p class="q-trap">
-									<strong>{L.trap}:</strong> <span set:html={inlineMd(q.trap)} />
-								</p>
-							)}
-							<p class="q-docs">
-								{L.docs}:{' '}
-								{q.docs.map((d, di) => (
-									<>
-										{di > 0 && ' · '}
-										<a href={d} target="_blank" rel="noreferrer">
-											{d.replace(/^https:\/\/docs\.databricks\.com\/(aws\/en\/)?/, '')}
-										</a>
-									</>
-								))}
-							</p>
-							<p class="q-objective">{q.objective}</p>
-						</div>
-					</div>
+					<QuestionCard q={q} lang={lang} />
 				</li>
 			))
 		}
@@ -183,29 +130,34 @@ const letters = ['A', 'B', 'C', 'D'];
 					o.classList.remove('sel', 'is-correct', 'is-wrong');
 					o.disabled = false;
 					o.setAttribute('aria-pressed', 'false');
-					o.querySelector('.q-letter')!.textContent = 'ABCD'[i];
+					o.querySelector('.q-letter')!.textContent = 'ABCDE'[i];
 					box.appendChild(o);
 				});
 			});
 		};
 
+		const answerOf = (q: HTMLLIElement): number[] => JSON.parse(q.dataset.answer!);
+
 		const grade = (q: HTMLLIElement) => {
-			const answer = Number(q.dataset.answer);
+			const answer = answerOf(q);
 			const opts = Array.from(q.querySelectorAll<HTMLButtonElement>('.q-opt'));
-			const sel = opts.find((o) => o.classList.contains('sel'));
-			const ok = !!sel && Number(sel.dataset.i) === answer;
+			const sel = opts.filter((o) => o.classList.contains('sel'));
+			const ok = sel.length === answer.length && sel.every((o) => answer.includes(Number(o.dataset.i)));
 			opts.forEach((o) => {
 				o.disabled = true;
-				if (Number(o.dataset.i) === answer) o.classList.add('is-correct');
-				else if (o === sel) o.classList.add('is-wrong');
+				if (answer.includes(Number(o.dataset.i))) o.classList.add('is-correct');
+				else if (o.classList.contains('sel')) o.classList.add('is-wrong');
 			});
-			const correctLetter = opts.find((o) => Number(o.dataset.i) === answer)!.querySelector('.q-letter')!.textContent;
+			const correct = opts
+				.filter((o) => answer.includes(Number(o.dataset.i)))
+				.map((o) => o.querySelector('.q-letter')!.textContent)
+				.join(', ');
 			q.classList.add('graded', ok ? 'ok' : 'ko');
 			const fb = q.querySelector<HTMLElement>('.q-feedback')!;
 			const v = fb.querySelector<HTMLElement>('.q-verdict')!;
 			v.textContent = ok
 				? `✓ ${root.dataset.lCorrect}`
-				: `✗ ${sel ? root.dataset.lWrong : root.dataset.lUnanswered} → ${correctLetter}`;
+				: `✗ ${sel.length ? root.dataset.lWrong : root.dataset.lUnanswered} → ${correct}`;
 			fb.hidden = false;
 			return ok;
 		};
@@ -238,14 +190,22 @@ const letters = ['A', 'B', 'C', 'D'];
 			q.querySelectorAll<HTMLButtonElement>('.q-opt').forEach((o) => {
 				o.addEventListener('click', () => {
 					if (done || q.classList.contains('graded')) return;
-					q.querySelectorAll<HTMLButtonElement>('.q-opt').forEach((x) => {
-						x.classList.remove('sel');
-						x.setAttribute('aria-pressed', 'false');
-					});
-					o.classList.add('sel');
-					o.setAttribute('aria-pressed', 'true');
-					q.classList.add('answered');
-					if (mode === 'study') {
+					const need = answerOf(q).length;
+					if (need === 1) {
+						q.querySelectorAll<HTMLButtonElement>('.q-opt').forEach((x) => {
+							x.classList.remove('sel');
+							x.setAttribute('aria-pressed', 'false');
+						});
+						o.classList.add('sel');
+					} else if (o.classList.contains('sel')) {
+						o.classList.remove('sel');
+					} else if (q.querySelectorAll('.q-opt.sel').length < need) {
+						o.classList.add('sel');
+					}
+					o.setAttribute('aria-pressed', String(o.classList.contains('sel')));
+					const chosen = q.querySelectorAll('.q-opt.sel').length;
+					q.classList.toggle('answered', chosen > 0);
+					if (mode === 'study' && chosen === need) {
 						grade(q);
 						if (items.every((x) => x.classList.contains('graded'))) finish();
 					}

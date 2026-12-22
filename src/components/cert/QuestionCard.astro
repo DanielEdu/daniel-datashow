@@ -1,0 +1,71 @@
+---
+// Cuerpo de una pregunta (enunciado, código, opciones y explicación). Lo usan Quiz y MockExam.
+import { Code } from 'astro:components';
+import type { Question } from '../../data/certificaciones/types';
+import { inlineMd, paragraphs } from './i18n';
+
+interface Props {
+	q: Question;
+	lang: 'es' | 'en';
+}
+const { q, lang } = Astro.props;
+const answers = ([] as number[]).concat(q.answer);
+const L =
+	lang === 'es'
+		? { why: 'Por qué', trap: 'Trampa', pick: (n: number) => `Elige ${n} respuestas` }
+		: { why: 'Why', trap: 'Trap', pick: (n: number) => `Choose ${n}` };
+---
+
+<div class="q-body">
+	<div class="q-stem" set:html={paragraphs(q.stem)} />
+	{answers.length > 1 && <p class="q-pick">{L.pick(answers.length)}</p>}
+	{
+		q.code && (
+			<div class="q-code">
+				<Code
+					code={q.code.src}
+					lang={q.code.lang === 'text' ? 'plaintext' : q.code.lang}
+					themes={{ light: 'github-light', dark: 'github-dark' }}
+					defaultColor="dark"
+				/>
+			</div>
+		)
+	}
+	<div class="q-opts">
+		{
+			q.options.map((o, oi) => (
+				<button type="button" class="q-opt" data-i={oi} aria-pressed="false">
+					<span class="q-letter">{'ABCDE'[oi]}</span>
+					<span class="q-text" set:html={inlineMd(o)} />
+				</button>
+			))
+		}
+	</div>
+	<div class="q-feedback" hidden aria-live="polite">
+		<p class="q-verdict"></p>
+		<div class="q-why">
+			<strong>{L.why}:</strong> <span set:html={inlineMd(q.explanation)} />
+		</div>
+		{
+			q.trap && (
+				<p class="q-trap">
+					<strong>{L.trap}:</strong> <span set:html={inlineMd(q.trap)} />
+				</p>
+			)
+		}
+		<p class="q-docs">
+			Docs:{' '}
+			{
+				q.docs.map((d, di) => (
+					<>
+						{di > 0 && ' · '}
+						<a href={d} target="_blank" rel="noreferrer">
+							{d.replace(/^https:\/\/docs\.databricks\.com\/(aws\/en\/)?/, '')}
+						</a>
+					</>
+				))
+			}
+		</p>
+		<p class="q-objective">{q.objective}</p>
+	</div>
+</div>

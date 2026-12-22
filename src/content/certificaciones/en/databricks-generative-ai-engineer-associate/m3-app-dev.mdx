@@ -1,0 +1,298 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m3-app-dev
+title: Application Development
+minutes: 25
+updated: 2026-12-22
+---
+
+<Key>
+- **This is the biggest section (30%).** Almost everything is a choice: tool, prompt, guardrail, LLM, embedding model, metric.
+- **Constraints first, best metric second.** License, language, latency, cost and context rule models out; quality decides among what is left.
+- **Chunk size is bounded by the embedding model**, not by the LLM window. The query has to fit too.
+- **A guardrail enforces**; a prompt only asks, and a log or a judge only observes.
+- **Agent Framework** (now part of **Agent Bricks**) is framework-agnostic: wrap your agent in `ResponsesAgent` and you get tracing, evaluation and monitoring.
+- **Evaluation** = offline, curated dataset, may have ground truth. **Monitoring** = sample of real traffic, no expected answers.
+- **Structured data → Genie** (or SQL). **Documents → AI Search.**
+</Key>
+
+## Exam names and current names
+
+The guide (March 2026) uses names Databricks has since changed. You may see either one on the exam.
+
+| In the guide | In the docs today |
+|---|---|
+| Mosaic AI Vector Search | **AI Search** |
+| Agent Framework | **Agent Bricks** |
+| Genie Spaces | **Genie Agents** |
+| AI Gateway | **Unity Gateway** |
+| Multiagent Supervisor | **Supervisor Agent** (legacy since October 2026) |
+| Agent Monitoring | MLflow **production monitoring** |
+
+## 1. LangChain and similar tools
+
+A **chain** is a fixed sequence (prompt → model → parser). An **agent** decides at each step which tool to use. LangChain, LangGraph, LlamaIndex and the OpenAI Agents SDK all work on Databricks.
+
+| Component (`databricks-langchain`) | What it does | Not for |
+|---|---|---|
+| `ChatDatabricks` | Call a chat model on an endpoint | Searching data |
+| `DatabricksEmbeddings` | Turn text into vectors | Querying an index |
+| `VectorSearchRetrieverTool` | Expose an AI Search index as a tool | Aggregating figures from tables |
+| `UCFunctionToolkit` | Expose Unity Catalog functions as tools | Querying indexes |
+| `GenieAgent` | Ask a Genie Agent in natural language | Searching documents |
+
+<p class="code-label">Python</p>
+
+```python
+from databricks_langchain import ChatDatabricks, VectorSearchRetrieverTool, UCFunctionToolkit
+from langgraph.prebuilt import create_react_agent
+
+search = VectorSearchRetrieverTool(
+    index_name="main.support.manuals_index",
+    tool_name="search_manuals",
+    tool_description="Product manuals: setup, errors and warranty terms.",
+    num_results=5,
+    query_type="HYBRID",
+)
+uc = UCFunctionToolkit(function_names=["main.tools.get_order_status"])
+
+agent = create_react_agent(ChatDatabricks(endpoint="<chat-endpoint>"), tools=[search, *uc.tools])
+```
+
+The model picks a tool by its **name and description**. For Unity Catalog functions the `COMMENT` clauses play that role, and the caller needs `EXECUTE`, `USE CATALOG` and `USE SCHEMA`.
+
+## 2. Prompts: augment and adjust
+
+### Augment with fields, terms and intent
+
+Understand the query before retrieving:
+
+| Technique | What it does | When |
+|---|---|---|
+| **Intent classification** | Picks the route or template | Several kinds of request |
+| **Field extraction** | Pulls order ID, product, date | There is data for an exact lookup or a filter |
+| **Query rewriting** | Makes a follow-up standalone using history | "Does it cover water?" |
+| **Expansion** | Generates variants and synonyms | Recall is missing |
+| **Metadata filtering** | Narrows by product, region, version | The value is a column in the index |
+
+<Trap>
+An identifier (order, account, SKU) calls for an **exact lookup**, not semantic similarity or fine-tuning. If a follow-up retrieves badly, fix the query that goes into the retriever, not just the final prompt.
+</Trap>
+
+### Move the response from a baseline
+
+| Baseline problem | Adjustment |
+|---|---|
+| Free-form or too long | Explicit instructions plus an example of the expected output |
+| Edge cases handled badly | **Few-shot** examples of those cases |
+| Multi-step reasoning fails | Ask for intermediate steps (chain-of-thought) |
+| Makes things up | "Answer only from the context; if it is not there, say so" |
+| Wrong tone | Role and audience in the system prompt |
+| JSON that does not parse | `response_format` |
+
+<p class="code-label">Python</p>
+
+```python
+response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ticket",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {"product": {"type": "string"}, "problem": {"type": "string"}},
+            "required": ["product", "problem"],
+        },
+    },
+}
+```
+
+`json_schema` fixes the fields; `json_object` only guarantees JSON. Support varies by model. `max_tokens` truncates and `temperature` lowers variation: neither defines a format. If you change model, retest the prompt.
+
+## 3. Guardrails
+
+| Layer | Example | Strength |
+|---|---|---|
+| Prompt | "Do not give medical advice" | Guides, can be bypassed |
+| Gateway | Filters on input and output, no code change | Blocks or masks |
+| Code and permissions | Cap inside the tool, human approval, least privilege | Deterministic |
+
+### Unity Gateway: built-in guardrails (Beta)
+
+| Policy | Phase | Action |
+|---|---|---|
+| `system.ai.block_unsafe_content` | Input, output or both | Deny |
+| `system.ai.block_jailbreak` | Input only on model services | Deny |
+| `system.ai.block_hallucination` | Output only | Deny |
+| `system.ai.detect_sensitive_data` | Input, output or both | Deny or **Mask** |
+
+Jailbreak, unsafe content and hallucination are LLM judges; sensitive data detection uses patterns. A **Log** mode lets you test without blocking.
+
+### AI Gateway on serving endpoints (legacy, likely in older-style questions)
+
+- **Safety filter** (Llama Guard) and **PII detection** with **Block**, **Mask** or **None**; the PII detected covers US categories.
+- Works on Foundation Model APIs and external model endpoints. **Not** on agent or custom model endpoints.
+- Output guardrails do not apply to streaming responses.
+
+<Trap>
+A **rate limit** controls volume and **inference tables** record: neither is a content guardrail. **Block** stops the request; **Mask** lets it continue without the value. An irreversible action (refund, deletion) is limited in the tool, not in the prompt.
+</Trap>
+
+## 4. Choosing the LLM, embeddings and a model from a hub
+
+### LLM by application attributes
+
+| App attribute | What to check |
+|---|---|
+| Long documents in one call | Context window (input + output) |
+| High volume, low latency, simple task | Small model that passes the quality bar |
+| Complex reasoning | Larger or reasoning model |
+| Tools or JSON | Function calling and structured outputs support |
+| Production with guaranteed performance, or a fine-tuned model | **Provisioned throughput** |
+| Experiments and prototypes | **Pay-per-token** |
+| Millions of rows in batch | **AI Functions** (`ai_query`) |
+
+To follow instructions use an **instruct** model; **base** checkpoints are mainly for fine-tuning.
+
+### Embedding context length
+
+| Hosted model | Context | Dimension |
+|---|---|---|
+| BGE Large (En) | 512 tokens | 1024, normalized |
+| GTE Large (En) | 8192 tokens | 1024, not normalized |
+| Qwen3-Embedding-0.6B (Public Preview) | about 32K tokens | up to 1024, configurable |
+
+Rule: the **smallest model** whose context covers the longest chunk **and** the longest query. Anything beyond is lost. Index and queries use **the same model**; changing it means re-embedding the corpus. More dimensions mean more storage and cost.
+
+### Model cards and marketplace
+
+Read in this order: **license** (commercial use?) → **task** → **language and domain** → **out-of-scope uses and limitations** → context and size → evaluations. Downloads and popularity unlock nothing. Models can come from `system.ai`, Databricks Marketplace (shared into a read-only catalog) or Hugging Face registered in Unity Catalog.
+
+### Picking by experiment metrics
+
+| Task | Typical metric | Better |
+|---|---|---|
+| Summarization with references | ROUGE | higher |
+| Translation with references | BLEU | higher |
+| Classification | Accuracy, F1 | higher |
+| Retrieval | recall@k, precision@k, NDCG | higher |
+| Language model fluency | Perplexity | lower |
+| RAG quality | Correctness, groundedness, relevance (judges) | higher |
+| Operations | p95 latency, tokens, cost | lower |
+
+<Tip title="How to read a table of runs">
+First cross out the models that break a threshold (latency, groundedness, license). Only then compare the metric you want to maximize.
+</Tip>
+
+## 5. Chunking from model and evaluation
+
+| What evaluation shows | Likely cause | What to try |
+|---|---|---|
+| Low recall on facts at the end of chunks | The embedding truncates | Smaller chunks or a longer-context model |
+| High recall, low precision, mixed topics | Chunks too large | Split by headers or sections |
+| Answers lack context, sentences cut | Chunks too small or badly cut | More size or overlap, parent-child |
+| Right results in the wrong order | Ranking | **Re-ranking** |
+| Exact codes or names are missed | Similarity only | **Hybrid** search |
+
+Change one thing, rebuild the index and **measure again on the same eval set**. There is no universal size.
+
+## 6. Quality and safety, by eye and with judges
+
+| What you read in the response | Problem | MLflow judge | Ground truth? |
+|---|---|---|---|
+| Claims something the context does not say | Hallucination | `RetrievalGroundedness` | No |
+| Does not answer what was asked | Irrelevant | `RelevanceToQuery` | No |
+| Retrieved context is off-topic | Bad retrieval | `RetrievalRelevance` | No |
+| Context misses needed facts | Insufficient context | `RetrievalSufficiency` | **Yes** |
+| Faithful to a wrong fact, or incomplete | Incorrect | `Correctness` | **Yes** |
+| Harmful, toxic or offensive | Safety | `Safety` | No |
+| Breaks a tone or format rule | Policy | `Guidelines` | No |
+
+Exposing another person's data is a safety problem too. For human review, experts use the **Review App** on traces; judgments are stored as feedback or expectations.
+
+## 7. MLflow and Agent Framework
+
+1. **Author** the agent in any framework and wrap it in **`ResponsesAgent`** (streaming, multi-agent, standard schema).
+2. **Trace**: `mlflow.langchain.autolog()` covers LangChain and LangGraph. Each step is a span.
+3. **Package** with **Models from Code**: the file declares `mlflow.models.set_model(AGENT)` and is logged with `mlflow.pyfunc.log_model`.
+4. **Register** in Unity Catalog (`catalog.schema.model`).
+5. **Evaluate** with `mlflow.genai.evaluate()` and compare versions.
+6. **Deploy**. For new agents the docs now recommend the **Agent Bricks CLI** (Beta), on Databricks Apps; Model Serving still shows up in exam material.
+
+<Trap>
+Decorating each LangGraph node with `@mlflow.trace` creates one trace per node, not one for the whole graph. Use the LangChain autolog.
+</Trap>
+
+## 8. Evaluation vs monitoring
+
+| | Evaluation (development) | Monitoring (production) |
+|---|---|---|
+| Data | Curated dataset or chosen traces | Sample of real traffic |
+| Ground truth | Possible (`expectations`) | Usually none |
+| When it runs | When you launch it, per version | Automatically, every 15 min by default |
+| Purpose | Compare versions, stop regressions | Detect degradation and new cases |
+| How | `mlflow.genai.evaluate()` | Scorer `register()` + `start()` |
+
+<p class="code-label">Python</p>
+
+```python
+import mlflow
+from mlflow.genai.scorers import Correctness, Safety, ScorerSamplingConfig
+
+# Offline
+mlflow.genai.evaluate(data=eval_data, predict_fn=predict_fn, scorers=[Correctness(), Safety()])
+
+# Production
+judge = Safety().register(name="safety")
+judge = judge.start(sampling_config=ScorerSamplingConfig(sample_rate=1.0))
+```
+
+The same scorers work in both phases, code-based ones included. Monitoring is in Beta and allows up to 20 scorers per experiment. Bad production cases go back into the evaluation dataset.
+
+## 9. Genie in multi-agent systems
+
+| Option | When |
+|---|---|
+| **`GenieAgent` / AI Bridge** | Your code calls one curated Genie Agent as a tool |
+| **Genie Agent MCP** (`/api/2.0/mcp/genie/{id}`, Public Preview) | Connect one Genie Agent over MCP |
+| **Genie One MCP** | Business questions across the workspace |
+| **Unity Catalog SQL function** | The query is known in advance and the agent passes parameters |
+| **Supervisor Agent** (legacy) | No-code orchestration, the guide's "Multiagent Supervisor" |
+
+### Conversation API
+
+1. `POST /api/2.0/genie/spaces/{space_id}/start-conversation`
+2. Poll the message (with backoff) until `COMPLETED`, `FAILED` or `CANCELLED`.
+3. Read the SQL result from the attachment (`.../attachments/{attachment_id}/query-result`).
+4. Follow-ups: `POST .../conversations/{conversation_id}/messages`.
+
+- It is **asynchronous**. One conversation per session: do not share it across sessions.
+- You need at least **CAN VIEW** on the agent and **SELECT** on the data; Genie enforces Unity Catalog.
+- With `GenieAgent` and with MCP each call opens a new conversation unless you pass the `conversation_id`.
+- The orchestrator routes by each subagent's **description**. If routing is wrong, improve that description.
+
+<HandsOn id="genai-m3" note="Short tasks in Databricks Free Edition. Tick them off as you go.">
+- Call a chat model from a notebook and move the prompt from a baseline to an exact format. Repeat with `response_format`.
+- Create a SQL function in Unity Catalog with `COMMENT`, load it with `UCFunctionToolkit` and use it in a LangGraph agent.
+- Turn on `mlflow.langchain.autolog()` and read the trace: which tool it chose and with what arguments.
+- Build a 10-question eval set and run `mlflow.genai.evaluate()` with `RelevanceToQuery`, `Safety` and `Correctness`.
+- Split the same document two ways (fixed size and by headers) and compare what each one retrieves.
+- Create a Genie Agent over two tables and ask a question and a follow-up in the UI; repeat through the API if you can.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Use |
+|---|---|
+| The agent to search documents | `VectorSearchRetrieverTool` |
+| To reuse governed logic as a tool | `UCFunctionToolkit` |
+| Questions over tables | Genie Agent |
+| Fixed fields in the output | `response_format` with `json_schema` |
+| To block prompt injection | `system.ai.block_jailbreak` |
+| To hide card numbers and still answer | `detect_sensitive_data` with Mask |
+| To prevent a dangerous action | Validation in the tool plus human approval |
+| Whole 3,000-token chunks | A longer-context embedding model (not BGE) |
+| To wrap an existing agent | `ResponsesAgent` |
+| To see the tool sequence | MLflow Tracing |
+| Quality before release | `mlflow.genai.evaluate()` |
+| Quality in production | Registered scorers with sampling |

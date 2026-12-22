@@ -248,7 +248,7 @@ FROM e;`,
 				],
 				answer: 2,
 				explanation:
-					'`PATTERN` takes a glob to select files, `FORMAT_OPTIONS` carries reader options such as `header`, and `COPY_OPTIONS (\'mergeSchema\' = \'true\')` lets the table schema evolve. The first option puts a glob in `FILES` (which expects explicit names) and `mergeSchema` in the wrong clause. The second puts `header` in `COPY_OPTIONS` and uses `force`, which would reload files and break idempotency. The last combines `PATTERN` and `FILES`, which cannot be used together.',
+					'`PATTERN` takes a glob to select files, `FORMAT_OPTIONS` carries reader options such as `header`, and `COPY_OPTIONS (\'mergeSchema\' = \'true\')` lets the table schema evolve. Putting a glob in `FILES` (which expects explicit names) fails, and so does passing `mergeSchema` as a format option there. `header` does not belong in `COPY_OPTIONS`, and `force` would reload files and break idempotency. `PATTERN` and `FILES` cannot be used together.',
 				trap: 'Know which clause owns which option: reader options go in `FORMAT_OPTIONS`, `mergeSchema` and `force` go in `COPY_OPTIONS`, and `PATTERN` excludes `FILES`.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into'],
 			},

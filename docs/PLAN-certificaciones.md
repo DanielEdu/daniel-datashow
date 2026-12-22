@@ -1,6 +1,8 @@
 # Plan: sección "Certificaciones" — Databricks Certified Data Engineer Associate
 
-> Estado (11-dic-2026): **fases 0, 1 y 2 hechas**. Intro y los 7 módulos con teoría en español y 90 preguntas en inglés (2 rondas por módulo, del tamaño de cada sección en el examen). Teoría en inglés de los 7 módulos lista. Falta de la fase 3 el simulacro de 45 preguntas con cronómetro.
+> Estado (11-dic-2026): **fases 0, 1 y 2 hechas**. Intro y los 7 módulos con teoría en español y 90 preguntas en inglés (2 rondas por módulo, del tamaño de cada sección en el examen). Teoría en inglés de los 7 módulos lista. 
+>
+> Actualización (22-dic-2026): simulacro hecho para ambas certificaciones (`[cert]/simulacro`, `MockExam.astro`), con modo Práctica y modo Examen. Usa el banco existente de cada certificación (no 45 preguntas aparte, como decía este plan). Añadida la certificación Generative AI Engineer Associate (6 módulos, 90 preguntas originales).
 > Fuente de verdad: Exam Guide oficial **"August 2026"** (examen publicado 4-may-2026, guía actualizada 6-ago-2026) + página oficial de la certificación + AI Prep Guide oficial.
 
 ---

@@ -1,0 +1,187 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m1-design
+title: Design Applications
+minutes: 18
+updated: 2026-12-22
+---
+
+<Key>
+- **Primero el problema, después el modelo.** Traduce el objetivo de negocio en **entradas**, **salidas** y restricciones antes de elegir componentes.
+- **Formato de salida:** para JSON, usa `response_format` con `json_schema`. Para formatos propios, describe el formato y muestra ejemplos (**few-shot**).
+- **Tarea del modelo:** campos = extracción; etiqueta = clasificación; texto más corto = summarization; parecido por significado = embeddings.
+- **Cadena RAG:** entender la consulta → retriever → prompt template → LLM → post-proceso (parser, guardrails).
+- **Herramientas:** el modelo las elige por **nombre, descripción y parámetros**. Primero las que consultan; al final las que ejecutan acciones.
+- **Agent Bricks en el examen:** Knowledge Assistant (preguntas sobre documentos), Information Extraction (documentos a campos), Multiagent Supervisor (coordina agentes). Knowledge Assistant y Supervisor Agent hoy figuran como **legacy** en la documentación.
+</Key>
+
+## 1. Prompts con formato específico
+
+Un prompt que produce salidas estables suele tener estas partes:
+
+| Parte | Para qué sirve |
+|---|---|
+| **Rol e instrucción** | Qué debe hacer el modelo y para quién |
+| **Contexto** | Documentos o datos, separados con delimitadores claros |
+| **Formato de salida** | Campos, orden, valores permitidos y qué no incluir |
+| **Ejemplos (few-shot)** | Pares de entrada y salida ideal, sobre todo de los casos difíciles |
+| **Qué hacer si no sabe** | Una respuesta fija, para evitar invenciones |
+
+- **Zero-shot:** solo instrucciones. **Few-shot:** instrucciones más ejemplos. **Chain-of-thought:** pide razonar paso a paso; ayuda en razonamiento complejo, pero agrega texto que estorba si la salida debe ser estricta.
+- Los prompts **no se trasladan igual entre modelos**: si cambias de modelo, vuelve a evaluar.
+- `temperature` controla la variabilidad y `max_tokens` el largo. Ninguno garantiza un formato.
+
+### Structured outputs
+
+En Foundation Model APIs, `response_format` fija la forma de la respuesta:
+
+| Tipo | Qué garantiza |
+|---|---|
+| `json_schema` | Un objeto JSON que sigue tu esquema (claves, tipos, `enum`) |
+| `json_object` | Un objeto JSON, **sin** esquema: las claves pueden variar |
+| `text` | Texto libre |
+
+<p class="code-label">Python</p>
+
+```python
+response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ticket",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string", "enum": ["billing", "shipping", "technical"]},
+                "urgency": {"type": "integer"},
+            },
+        },
+    },
+}
+```
+
+- El esquema admite un subconjunto de JSON Schema: no soporta `pattern`, `anyOf`, `oneOf`, `allOf` ni `$ref`, y tiene un máximo de 64 claves.
+- No todos los modelos soportan `response_format` igual (los modelos Claude, por ejemplo, solo aceptan `json_schema`, sin streaming). Revisa la documentación del modelo.
+
+## 2. Elegir la tarea del modelo
+
+| Si el negocio pide… | Tarea | En Databricks |
+|---|---|---|
+| Enviar cada correo a una de N colas | **Clasificación** | `ai_classify` |
+| Sacar nombres, fechas o montos de un texto | **Extracción (NER)** | `ai_extract` |
+| Condensar un texto largo | **Summarization** | `ai_summarize` |
+| Cambiar de idioma | **Traducción** | `ai_translate` |
+| Saber si una reseña es positiva | **Sentimiento** | `ai_analyze_sentiment` |
+| Encontrar casos o documentos parecidos | **Embeddings** | Modelo de embeddings + AI Search |
+| Redactar una respuesta con documentos propios | **Question answering / generación (RAG)** | LLM + AI Search |
+| Preguntar en lenguaje natural sobre tablas | **Text-to-SQL** | Genie Agents (antes Genie Spaces) |
+
+Para un prompt y modelo a medida dentro de SQL está `ai_query`.
+
+## 3. Componentes de la cadena
+
+| Componente | Entrada → salida |
+|---|---|
+| **Query understanding** (reescritura, extracción de filtros) | pregunta + historial → consulta autónoma |
+| **Retriever** | consulta → fragmentos relevantes |
+| **Reranker** (opcional) | fragmentos → fragmentos reordenados |
+| **Prompt template** | pregunta + contexto → prompt |
+| **Chat model / LLM** | prompt → texto |
+| **Output parser / post-proceso** | texto → objeto, validación, guardrails |
+
+<p class="code-label">Python</p>
+
+```python
+chain = (
+    {"context": retriever, "question": RunnablePassthrough()}
+    | prompt
+    | llm
+    | StrOutputParser()
+)
+```
+
+<Trap>
+Si el retrieval falla solo en las **preguntas de seguimiento** ("¿y el más grande?"), el problema está antes del retriever: falta reescribir la consulta con el historial. Un reranker o un parser no lo arreglan.
+</Trap>
+
+## 4. Del objetivo de negocio a entradas y salidas
+
+Preguntas que conviene responder antes de diseñar:
+
+1. ¿Qué **decisión o acción** quiere el negocio?
+2. ¿Qué recibe el sistema al momento de la consulta? (pregunta, ID de cliente, archivo)
+3. ¿Qué debe devolver y en qué formato? (texto, etiqueta, registro, acción)
+4. ¿Dónde está el conocimiento? (documentos, tablas, APIs)
+5. ¿Cómo se mide el éxito y qué límites hay de latencia, costo y permisos?
+
+| Requisito escondido | Se convierte en |
+|---|---|
+| "Depende del tipo de cuenta" | El tipo de cuenta es una **entrada** |
+| "Auditoría debe poder verificarlo" | La **salida** cita la fuente |
+| "Otro sistema lo va a consumir" | Salida estructurada con esquema |
+| "Cada usuario ve solo lo suyo" | La identidad y los permisos entran al diseño del retrieval |
+
+## 5. Herramientas y razonamiento en varios pasos
+
+| Herramienta | Uso típico |
+|---|---|
+| **Función de Unity Catalog** | Lógica predefinida: consultar un pedido, calcular, registrar |
+| **Retriever de AI Search** (`VectorSearchRetrieverTool`) | Buscar en documentos |
+| **Genie Agent** | Preguntas sobre tablas |
+| **Servidor MCP** (administrado, externo o propio) | Servicios y APIs con un protocolo estándar |
+
+- **Definir:** nombre descriptivo, comentario o docstring que diga cuándo usarla y parámetros claros.
+- **Ordenar:** reunir datos → validar reglas → ejecutar la acción → informar.
+- **Permisos:** mínimos necesarios sobre cada herramienta.
+
+| Patrón | Quién decide los pasos | Cuándo usarlo |
+|---|---|---|
+| **Cadena determinística** | El código | Flujo fijo, auditable, orden obligatorio |
+| **Agente con tool calling** | El LLM | Los pasos dependen de la pregunta |
+| **Multiagente** | Un supervisor reparte entre agentes | Dominios distintos, cada uno con sus herramientas |
+
+Empieza por el diseño más simple que funcione y pon un límite de iteraciones a los agentes.
+
+## 6. Agent Bricks: cuándo usar cada uno
+
+| Como aparece en el examen | Úsalo para | Estado actual |
+|---|---|---|
+| **Knowledge Assistant** | Chatbot de preguntas sobre documentos, con citas y feedback de expertos, sin código | Legacy. Reemplazo: **Genie Agents** |
+| **Multiagent Supervisor** (hoy Supervisor Agent) | Coordinar Genie Agents, endpoints de agentes, funciones de UC y MCP | Legacy. Reemplazo: **Genie Agents** (sin código) o **Agent Bricks CLI** (código) |
+| **Information Extraction** | Convertir documentos o texto en campos según un esquema, a escala | Vigente en su versión nueva (sobre `ai_extract`) |
+
+- **Knowledge Assistant:** fuentes en volumen, tabla o índice de AI Search (hasta 10). Archivos txt, pdf, md, ppt/pptx y doc/docx; omite los de más de 100 MB o 500 páginas. Al agregar archivos hay que pulsar **Sync**.
+- **Supervisor:** hasta 50 agentes y herramientas; cada usuario final necesita permiso sobre cada subagente.
+- **Information Extraction:** defines el esquema, evalúas contra datos con ground truth y lo ejecutas en SQL o en un pipeline de Lakeflow.
+- **Agent Bricks** hoy es también el nombre de toda la plataforma para construir agentes en código (antes Mosaic AI Agent Framework).
+
+<Trap>
+En el examen (guía de marzo 2026) los nombres siguen siendo **Knowledge Assistant** y **Multiagent Supervisor**. No descartes una opción solo porque hoy sea legacy.
+</Trap>
+
+<Tip title="Cómo leer un escenario de diseño">
+Subraya tres cosas: la **salida** esperada, la **restricción** (sin código, formato estricto, verificable, baja latencia) y **dónde están los datos**. Con eso se eliminan casi todos los distractores.
+</Tip>
+
+<HandsOn id="genai-m1" note="Tareas de menos de 30 min en Databricks Free Edition. Algunas funciones dependen de la región y del tipo de cuenta.">
+- En el Playground o desde un notebook, pide la misma clasificación con un prompt simple, con few-shot y con `json_schema`. Compara la estabilidad del formato.
+- Ejecuta `ai_classify`, `ai_extract` y `ai_summarize` sobre cinco textos propios.
+- Crea una función de Unity Catalog con un nombre poco claro, úsala como herramienta y luego mejora nombre y comentario. Mira en la traza cuándo la llama.
+- Escribe para un caso real tu tabla de entradas, salidas, fuentes y restricciones.
+- Si tienes acceso a Agent Bricks, prueba **Information Extraction** con unos PDF.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Usa |
+|---|---|
+| JSON con claves y tipos fijos | `response_format` = `json_schema` |
+| Formato propio no JSON | Especificación + few-shot |
+| Campos desde texto | Extracción (`ai_extract`) |
+| Parecido por significado | Embeddings + AI Search |
+| Seguimientos que recuperan mal | Reescritura de la consulta |
+| Orden obligatorio | Cadena determinística |
+| Pasos que dependen de la pregunta | Agente con tool calling |
+| Preguntas sobre documentos, sin código | Knowledge Assistant (hoy Genie Agents) |
+| Varios agentes tras una sola entrada | Multiagent Supervisor (hoy Supervisor Agent, legacy) |
+| Miles de documentos a una tabla | Information Extraction |

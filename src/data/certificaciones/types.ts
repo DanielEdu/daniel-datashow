@@ -1,5 +1,5 @@
 // Banco de preguntas de práctica. Las preguntas van siempre en inglés (como en el examen).
-// Reglas de redacción: una sola respuesta correcta, 4 opciones, distractores = features reales mal aplicadas,
+// Reglas de redacción: 4 opciones y una correcta (o 5 opciones y dos, si el examen admite selección múltiple), distractores = features reales mal aplicadas,
 // SQL cuando se puede, cada pregunta apunta a un objetivo literal de la guía y a una página de docs.
 
 export type CodeLang = 'sql' | 'python' | 'yaml' | 'bash' | 'text';
@@ -10,8 +10,8 @@ export interface Question {
 	kind: 'scenario' | 'code' | 'concept';
 	stem: string; // escenario + pregunta; párrafos separados por \n\n
 	code?: { lang: CodeLang; src: string };
-	options: [string, string, string, string];
-	answer: 0 | 1 | 2 | 3;
+	options: string[]; // 4 opciones; 5 cuando se piden dos respuestas
+	answer: number | number[]; // índice correcto, o varios índices en preguntas "Which TWO"
 	explanation: string; // por qué la correcta y por qué fallan los distractores
 	trap?: string; // patrón de distractor a recordar
 	docs: string[]; // URLs de docs.databricks.com

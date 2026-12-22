@@ -8,6 +8,7 @@ import { getCert } from '../../data/certificaciones';
 import { BANKS } from '../../data/certificaciones/banks';
 import { SITE_TITLE } from '../../consts';
 import { t, fmtDate, inlineMd } from './i18n';
+import { INTROS } from '../../data/certificaciones/intro';
 
 interface Props {
 	lang: 'es' | 'en';
@@ -24,41 +25,15 @@ const first = cert.sections.find((x) => ready.has(x.slug));
 
 const C = {
 	es: {
-		eyebrow: 'Databricks · Associate · examen vigente desde el 4 de mayo de 2026',
 		ctaStart: 'Empezar por el módulo 1',
 		ctaGuide: 'Guía oficial (PDF)',
-		meta: (g: string, r: string) => `Basado en la ${g} (actualizada el 6 de agosto de 2026) · contenido revisado el ${r}`,
 		factsTitle: 'El examen en una ficha',
 		weightsTitle: 'Peso por sección y módulos',
-		weightsLead:
-			'Ingesta y transformación son el 43% del examen (≈ 19 preguntas). Empieza por ahí si tienes poco tiempo. Cada módulo termina con un test del tamaño que trae el examen para esa sección.',
-		changedTitle: 'Qué cambió en 2026',
-		changed: [
-			'Pasó de **5 dominios a 7 secciones**. Ahora hay secciones dedicadas a **Lakeflow Jobs (16%)**, **CI/CD (10%)** y **Troubleshooting (10%)**.',
-			'Entran temas nuevos: métricas de stage en el **Spark UI** (skew, shuffle, spill), **Liquid Clustering**, **predictive optimization**, **ABAC**, **Lakeflow Connect** y la conversión de tablas external a managed (`SET MANAGED`).',
-			'Ya no están en los objetivos: **Delta Sharing**, **Lakehouse Federation**, magic commands ni widgets. No les dediques horas.',
-			'El código del examen está **en SQL cuando se puede y si no en Python**. Una opción escrita en Scala casi siempre es distractor.',
-		],
 		namesTitle: 'Trampas de nombres',
-		namesLead:
-			'La guía usa nombres de 2026. Algunas preguntas o materiales viejos todavía usan los anteriores, y los chatbots casi siempre responden con los viejos. Esta tabla es el "Paso 3" de la AI Prep Guide oficial, ya resuelto.',
-		namesCols: ['Si lo conoces como…', 'En la guía del examen', 'Nombre actual en docs'],
 		signalsTitle: 'Dónde invertir horas',
-		signalsLead:
-			'Casi no hay reseñas de candidatos posteriores al cambio de mayo de 2026. Por eso esta priorización cruza tres cosas: el peso oficial, las 10 preguntas de muestra de la guía y las señales que repiten varios sitios de preparación. Estas últimas se toman como hipótesis, no como datos.',
 		more: 'Prioridad alta',
 		less: 'Poco o nada',
 		planTitle: 'Plan de repaso de 7 días',
-		planLead: 'Para quien ya trabaja con Databricks: un bloque por día, de mayor a menor peso.',
-		plan: [
-			['Día 1', 'M2 Ingesta (21%) + M1 Plataforma (6%)'],
-			['Día 2', 'M3 Transformación (22%)'],
-			['Día 3', 'M4 Lakeflow Jobs (16%)'],
-			['Día 4', 'M7 Gobernanza (15%)'],
-			['Día 5', 'M5 CI/CD (10%) + M6 Troubleshooting (10%)'],
-			['Día 6', 'Rehaz las rondas en las que sacaste menos de 80%, lee la doc de lo que fallaste y termina los hands-on pendientes'],
-			['Día 7', 'Simulacro de 45 preguntas, system check de Kryterion y descanso'],
-		],
 		aiTitle: 'Cómo usar la AI Prep Guide oficial',
 		aiLead:
 			'Databricks publica una guía para convertir tu chatbot en tutor. Su ciclo por sección es el mismo que siguen estos módulos:',
@@ -71,17 +46,9 @@ const C = {
 		],
 		aiNote: 'Cada sesión con la IA empieza pegando la guía y la tabla de nombres. Si la IA no cita la doc, está adivinando.',
 		dayTitle: 'El día del examen',
-		day: [
-			'Haz el **system check de Kryterion** antes del día del examen: los firewalls corporativos suelen bloquear el software de supervisión.',
-			'Son 45 preguntas puntuadas más hasta 10 sin puntuar, que no se distinguen. Calcula **unos 2 minutos por pregunta**: marca las dudosas y vuelve al final.',
-			'**Lee primero la última línea** para saber qué te piden: "most cost-effective", "least operational overhead" o "meets these requirements".',
-			'Descarta las dos opciones que usan una feature real en el lugar equivocado y decide entre las otras dos con la restricción del escenario.',
-			'**Revisa la guía dos semanas antes**: Databricks la actualiza cuando cambia el examen.',
-		],
 		resTitle: 'Recursos oficiales',
 		courses: 'Cursos recomendados por la guía (Databricks Academy)',
 		res: {
-			guide: 'Guía del examen (PDF, agosto 2026)',
 			ai: 'AI Prep Guide (PDF)',
 			page: 'Página oficial de la certificación',
 			reg: 'Registro en Webassessor',
@@ -91,41 +58,15 @@ const C = {
 		srcTitle: 'Fuentes de las señales',
 	},
 	en: {
-		eyebrow: 'Databricks · Associate · current exam since May 4, 2026',
 		ctaStart: 'Start with module 1',
 		ctaGuide: 'Official guide (PDF)',
-		meta: (g: string, r: string) => `Based on the ${g} (updated Aug 6, 2026) · content reviewed ${r}`,
 		factsTitle: 'The exam at a glance',
 		weightsTitle: 'Weight per section and modules',
-		weightsLead:
-			'Ingestion and transformation are 43% of the exam (≈ 19 questions). Start there if you are short on time. Each module ends with a test sized like that section on the real exam.',
-		changedTitle: 'What changed in 2026',
-		changed: [
-			'**5 domains became 7 sections**, with dedicated sections for **Lakeflow Jobs (16%)**, **CI/CD (10%)** and **Troubleshooting (10%)**.',
-			'New topics: **Spark UI** stage metrics (skew, shuffle, spill), **Liquid Clustering**, **predictive optimization**, **ABAC**, **Lakeflow Connect** and converting external tables to managed (`SET MANAGED`).',
-			'No longer in the objectives: **Delta Sharing**, **Lakehouse Federation**, magic commands and widgets. Do not spend hours there.',
-			'Exam code is **SQL when possible, otherwise Python**. An option written in Scala is almost always a distractor.',
-		],
 		namesTitle: 'Renamed product traps',
-		namesLead:
-			'The guide uses 2026 names. Some questions or older materials still use the previous ones, and chatbots almost always answer with the old ones. This table is "Step 3" of the official AI Prep Guide, already done for you.',
-		namesCols: ['If you know it as…', 'Exam guide name', 'Current docs name'],
 		signalsTitle: 'Where to spend your hours',
-		signalsLead:
-			'There are almost no candidate reviews after the May 2026 change. This ranking combines the official weights, the 10 official sample questions and signals repeated by several prep sites. Treat those signals as hypotheses, not data.',
 		more: 'High priority',
 		less: 'Little or none',
 		planTitle: '7-day review plan',
-		planLead: 'For people already working with Databricks: one block per day, heaviest first.',
-		plan: [
-			['Day 1', 'M2 Ingestion (21%) + M1 Platform (6%)'],
-			['Day 2', 'M3 Transformation (22%)'],
-			['Day 3', 'M4 Lakeflow Jobs (16%)'],
-			['Day 4', 'M7 Governance (15%)'],
-			['Day 5', 'M5 CI/CD (10%) + M6 Troubleshooting (10%)'],
-			['Day 6', 'Redo any round under 80%, read the docs for what you missed, finish pending hands-on tasks'],
-			['Day 7', '45-question mock exam, Kryterion system check and rest'],
-		],
 		aiTitle: 'How to use the official AI Prep Guide',
 		aiLead: 'Databricks publishes a guide to turn your chatbot into a tutor. Its loop per section is the same one these modules follow:',
 		ai: [
@@ -137,17 +78,9 @@ const C = {
 		],
 		aiNote: 'Start every AI session by pasting the guide and the names table. If it does not cite the docs, it is guessing.',
 		dayTitle: 'Exam day',
-		day: [
-			'Run the **Kryterion system check** before exam day: corporate firewalls often block the proctoring software.',
-			'45 scored questions plus up to 10 unscored ones you cannot tell apart. Budget **about 2 minutes per question**, flag the doubtful ones and come back.',
-			'**Read the last line first** to see what is asked: "most cost-effective", "least operational overhead" or "meets these requirements".',
-			'Rule out the two options that use a real feature in the wrong place, then decide between the other two using the scenario’s constraint.',
-			'**Check the guide two weeks before**: Databricks updates it when the exam changes.',
-		],
 		resTitle: 'Official resources',
 		courses: 'Courses recommended by the guide (Databricks Academy)',
 		res: {
-			guide: 'Exam guide (PDF, August 2026)',
 			ai: 'AI Prep Guide (PDF)',
 			page: 'Official certification page',
 			reg: 'Register on Webassessor',
@@ -158,64 +91,9 @@ const C = {
 	},
 }[lang];
 
-const names = [
-	['Databricks Workflows', 'Lakeflow Jobs', 'Lakeflow Jobs'],
-	['Delta Live Tables (DLT)', 'Lakeflow (Spark) Declarative Pipelines', 'Lakeflow pipelines'],
-	['Databricks Asset Bundles (DABs)', 'Declarative Automation Bundles', 'Declarative Automation Bundles'],
-	['Databricks Repos', 'Git folders', 'Git folders'],
-	['import dlt', '—', 'from pyspark import pipelines as dp'],
-	['Shared / Single user (access mode)', '—', 'Standard / Dedicated'],
-	['Community Edition', '—', 'Free Edition'],
-	['Data Explorer', '—', 'Catalog Explorer'],
-	['Databricks Assistant', '—', 'Genie Code'],
-	['Delta Sharing', lang === 'es' ? '(no entra)' : '(not in scope)', 'OpenSharing'],
-];
-
-const signals = {
-	es: {
-		more: [
-			['Spark UI: skew, shuffle y spill', 'muestra oficial 1 + 2 sitios lo llaman "lo más nuevo"'],
-			['Triggers de Lakeflow Jobs (file arrival / table update / scheduled)', 'muestra 10 + objetivo explícito'],
-			['Auto Loader vs COPY INTO vs Lakeflow Connect', 'objetivo de priorización explícito + 2 sitios'],
-			['Privilegios de UC: USE CATALOG + USE SCHEMA + SELECT', '2 sitios dicen que sale "casi siempre"'],
-			['ABAC, row filters y column masks', 'objetivo nuevo + muestra 7'],
-			['Elegir compute (serverless, SQL warehouse, job compute)', 'muestra 4 + 1 sitio'],
-			['Bundles: variables, targets y BUNDLE_VAR_', 'muestras 5 y 6'],
-		],
-		less: [
-			['Delta Sharing, Lakehouse Federation', 'fuera de los objetivos'],
-			['Magic commands, widgets, %run', 'fuera de los objetivos'],
-			['Teoría profunda de AQE', '1 sitio dice que bajó; lo que sí entra es que AQE no corrige el skew de un groupBy'],
-			['MERGE, OPTIMIZE, VACUUM', 'las fuentes se contradicen; repásalos sin estudiarlos a fondo'],
-		],
-	},
-	en: {
-		more: [
-			['Spark UI: skew, shuffle and spill', 'official sample 1 + 2 sites call it "the biggest change"'],
-			['Lakeflow Jobs triggers (file arrival / table update / scheduled)', 'sample 10 + explicit objective'],
-			['Auto Loader vs COPY INTO vs Lakeflow Connect', 'explicit prioritization objective + 2 sites'],
-			['UC privileges: USE CATALOG + USE SCHEMA + SELECT', '2 sites say it shows up "almost every exam"'],
-			['ABAC, row filters and column masks', 'new objective + sample 7'],
-			['Choosing compute (serverless, SQL warehouse, job compute)', 'sample 4 + 1 site'],
-			['Bundles: variables, targets and BUNDLE_VAR_', 'samples 5 and 6'],
-		],
-		less: [
-			['Delta Sharing, Lakehouse Federation', 'out of the objectives'],
-			['Magic commands, widgets, %run', 'out of the objectives'],
-			['Deep AQE theory', '1 site says it was reduced; what does count: AQE does not fix groupBy skew'],
-			['MERGE, OPTIMIZE, VACUUM', 'sources disagree; review them without going deep'],
-		],
-	},
-}[lang];
-
-const sources = [
-	['Better People (sep/dic 2026)', 'https://www.betterpeople.com.au/insights/databricks-data-engineer-associate-what-changed-in-the-2026-exam'],
-	['NicheeLab (nov 2026)', 'https://nicheelab.com/en/articles/databricks/data-engineer-associate/'],
-	['open-exam-prep', 'https://open-exam-prep.com/blog/databricks-data-engineer-associate-exam-guide-2026'],
-	['note.com/dsystem', 'https://note.com/dsystem/n/n35f575ef4881?hl=en'],
-	['dev.to', 'https://dev.to/sajeevsebastian/databricks-data-engineer-associate-exam-2026-format-domains-and-study-plan-20ii'],
-];
+const I = INTROS[cert.slug](lang);
 ---
+
 
 <CertLayout
 	lang={lang}
@@ -232,14 +110,15 @@ const sources = [
 					<img src="/images/certificaciones/icons/databricks.svg" alt="Databricks" width="22" height="22" />
 					<span>databricks</span>
 				</p>
-				<span class="cert-eyebrow">{C.eyebrow}</span>
+				<span class="cert-eyebrow">{I.eyebrow}</span>
 				<h1>{cert.name}</h1>
 				<p class="cert-lead">{cert.tagline[lang]}</p>
 				<div class="cert-ctas">
 					{first && <a class="btn-cert primary" href={`${base}/${first.slug}`}>{C.ctaStart} →</a>}
+					{first && <a class="btn-cert" href={`${base}/simulacro`}>{s.mockCta}</a>}
 					<a class="btn-cert" href={cert.guideUrl} target="_blank" rel="noreferrer">{C.ctaGuide} ↗</a>
 				</div>
-				<p class="cert-meta">{C.meta(cert.guideVersion, fmtDate(cert.reviewed, lang))}</p>
+				<p class="cert-meta">{I.meta(cert.guideVersion, fmtDate(cert.reviewed, lang))}</p>
 			</div>
 			<div class="cert-hero-badge">
 				<Image src={cert.badge} alt={`Badge oficial: ${cert.name}`} width={260} loading="eager" />
@@ -262,7 +141,7 @@ const sources = [
 
 		<section class="cert-block">
 			<h2>{C.weightsTitle}</h2>
-			<p class="cert-block-lead">{C.weightsLead}</p>
+			<p class="cert-block-lead">{I.weightsLead}</p>
 			<ol class="cert-modules">
 				{
 					cert.sections.map((x) => {
@@ -300,25 +179,31 @@ const sources = [
 			</ol>
 		</section>
 
+		<section class="cert-block">
+			<h2>{s.mock}</h2>
+			<p class="cert-block-lead">{s.mockLead}</p>
+			<a class="btn-cert primary" href={`${base}/simulacro`}>{s.mockCta} →</a>
+		</section>
+
 		<div class="cert-two">
 			<section class="cert-block">
-				<h2>{C.changedTitle}</h2>
-				<ul class="cert-list">{C.changed.map((x) => <li set:html={inlineMd(x)} />)}</ul>
+				<h2>{I.changedTitle}</h2>
+				<ul class="cert-list">{I.changed.map((x) => <li set:html={inlineMd(x)} />)}</ul>
 			</section>
 			<section class="cert-block">
 				<h2>{C.dayTitle}</h2>
-				<ul class="cert-list">{C.day.map((x) => <li set:html={inlineMd(x)} />)}</ul>
+				<ul class="cert-list">{I.day.map((x) => <li set:html={inlineMd(x)} />)}</ul>
 			</section>
 		</div>
 
 		<section class="cert-block">
 			<h2>{C.namesTitle}</h2>
-			<p class="cert-block-lead">{C.namesLead}</p>
+			<p class="cert-block-lead">{I.namesLead}</p>
 			<div class="cert-table-wrap">
 				<table class="cert-table">
-					<thead><tr>{C.namesCols.map((c) => <th>{c}</th>)}</tr></thead>
+					<thead><tr>{I.namesCols.map((c) => <th>{c}</th>)}</tr></thead>
 					<tbody>
-						{names.map((r) => (
+						{I.names.map((r) => (
 							<tr>
 								<td class="old">{r[0]}</td>
 								<td>{r[1]}</td>
@@ -332,27 +217,27 @@ const sources = [
 
 		<section class="cert-block">
 			<h2>{C.signalsTitle}</h2>
-			<p class="cert-block-lead">{C.signalsLead}</p>
+			<p class="cert-block-lead">{I.signalsLead}</p>
 			<div class="cert-signals">
 				<div class="sig more">
 					<p class="sig-title">↑ {C.more}</p>
-					<ul>{signals.more.map((x) => <li><strong>{x[0]}</strong><span>{x[1]}</span></li>)}</ul>
+					<ul>{I.signals.more.map((x) => <li><strong>{x[0]}</strong><span>{x[1]}</span></li>)}</ul>
 				</div>
 				<div class="sig less">
 					<p class="sig-title">↓ {C.less}</p>
-					<ul>{signals.less.map((x) => <li><strong>{x[0]}</strong><span>{x[1]}</span></li>)}</ul>
+					<ul>{I.signals.less.map((x) => <li><strong>{x[0]}</strong><span>{x[1]}</span></li>)}</ul>
 				</div>
 			</div>
 			<p class="cert-sources">
-				{C.srcTitle}: {sources.map((x, i) => <>{i > 0 && ' · '}<a href={x[1]} target="_blank" rel="noreferrer">{x[0]}</a></>)}
+				{C.srcTitle}: {I.sources.map((x, i) => <>{i > 0 && ' · '}<a href={x[1]} target="_blank" rel="noreferrer">{x[0]}</a></>)}
 			</p>
 		</section>
 
 		<div class="cert-two">
 			<section class="cert-block">
 				<h2>{C.planTitle}</h2>
-				<p class="cert-block-lead">{C.planLead}</p>
-				<ol class="cert-plan">{C.plan.map((p) => <li><span>{p[0]}</span>{p[1]}</li>)}</ol>
+				<p class="cert-block-lead">{I.planLead}</p>
+				<ol class="cert-plan">{I.plan.map((p) => <li><span>{p[0]}</span>{p[1]}</li>)}</ol>
 			</section>
 			<section class="cert-block">
 				<h2>{C.aiTitle}</h2>
@@ -366,7 +251,7 @@ const sources = [
 			<h2>{C.resTitle}</h2>
 			<div class="cert-two tight">
 				<ul class="cert-links">
-					<li><a href={cert.guideUrl} target="_blank" rel="noreferrer">{C.res.guide} ↗</a></li>
+					<li><a href={cert.guideUrl} target="_blank" rel="noreferrer">{I.guideLabel} ↗</a></li>
 					<li><a href={cert.aiPrepUrl} target="_blank" rel="noreferrer">{C.res.ai} ↗</a></li>
 					<li><a href={cert.pageUrl} target="_blank" rel="noreferrer">{C.res.page} ↗</a></li>
 					<li><a href={cert.registerUrl} target="_blank" rel="noreferrer">{C.res.reg} ↗</a></li>

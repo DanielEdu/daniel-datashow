@@ -1,0 +1,350 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m4-deploy
+title: Assembling and Deploying Applications
+minutes: 25
+updated: 2026-12-22
+---
+
+<Key title="In 60 seconds">
+- **pyfunc** packages any chain: `load_context` runs once; `predict` runs on every request and holds pre- and post-processing.
+- **To register in Unity Catalog:** registry URI `databricks-uc`, name `catalog.schema.model` and a **model signature** (inferred from `input_example`).
+- **Endpoint permissions:** `resources=[...]` at logging time (automatic passthrough), **on-behalf-of-user** if each user sees different data, secrets in environment variables for external services.
+- **AI Search** (the exam says **Mosaic AI Vector Search**): endpoint + index. **Standard** = low latency; **storage-optimized** = huge and cheap, triggered sync only.
+- **Batch** (millions of rows, nobody waiting) = `ai_query`. Real time = Model Serving.
+- **State and memory** live outside the model: **Lakebase**.
+- **Prompts:** immutable versions + movable **aliases**. Promoting and rolling back means moving an alias.
+- **MCP:** provided by Databricks (managed), external ones registered with a Unity Catalog connection, or custom on **Databricks Apps**.
+</Key>
+
+<Tip title="Exam name vs current name">
+The guide (March 18, 2026) says **Mosaic AI Vector Search**, today **Databricks AI Search**; **Agent Framework**, now part of **Agent Bricks**; **Genie Spaces**, now **Genie Agents**; and **AI Gateway**, now **Unity Gateway**. The API, the CLI and the SQL function `vector_search()` keep the old name.
+</Tip>
+
+## 1. Chains: LangChain and pyfunc
+
+A simple chain reads left to right: **prompt → model → parser**. In RAG, the retriever goes before the prompt.
+
+<p class="code-label">Python</p>
+
+```python
+from databricks_langchain import ChatDatabricks
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+
+prompt = ChatPromptTemplate.from_template("Answer in one sentence: {question}")
+llm = ChatDatabricks(endpoint="databricks-meta-llama-3-3-70b-instruct")
+chain = prompt | llm | StrOutputParser()
+chain.invoke({"question": "What is a Delta table?"})
+```
+
+Use **pyfunc** when you need pre- or post-processing, custom logic or a framework with no native flavor.
+
+<p class="code-label">Python</p>
+
+```python
+class SupportChain(mlflow.pyfunc.PythonModel):
+    def load_context(self, context):
+        # Once: clients, chain, packaged files
+        self.terms = load_terms(context.artifacts["terms"])
+        self.chain = build_rag_chain()
+
+    def predict(self, context, model_input):
+        question = clean(model_input["question"].iloc[0], self.terms)  # pre
+        answer = self.chain.invoke(question)
+        return add_disclaimer(answer)                                  # post
+```
+
+- Files the model needs travel in `artifacts={...}` and are read with `context.artifacts`. A path in your Workspace does not exist in the serving container.
+- Shared code: `code_paths`. Libraries: `pip_requirements` or `extra_pip_requirements`.
+- **Models from code:** you can log a `.py` file that ends with `mlflow.models.set_model(...)`. This is the recommended way for agents.
+- For agents, the recommended interface is MLflow **ResponsesAgent**, which infers the signature on its own.
+
+## 2. Log and register the RAG application
+
+| Element | What it decides |
+|---|---|
+| **Model flavor** | `langchain`, `pyfunc`: how it is saved and loaded |
+| **Embedding model** | The same one for indexing and querying |
+| **Retriever** | AI Search index, columns, number of results |
+| **Dependencies** | pip packages and Databricks resources (`resources`) |
+| **Input example** | Input format; MLflow uses it to infer the signature |
+| **Model signature** | Input and output contract. **Required in Unity Catalog** |
+
+<p class="code-label">Python</p>
+
+```python
+mlflow.set_registry_uri("databricks-uc")
+
+with mlflow.start_run():
+    info = mlflow.pyfunc.log_model(
+        name="chain",
+        python_model="chain.py",
+        input_example={"question": "How many vacation days do I have?"},
+        extra_pip_requirements=["databricks-ai-search"],
+    )
+
+mlflow.register_model(info.model_uri, "prod.hr.hr_bot")
+```
+
+- Privileges to create the model: `USE CATALOG`, `USE SCHEMA` and `CREATE MODEL`. To serve it, `EXECUTE` on the model.
+- Unity Catalog uses **aliases** (for example `Champion`), not stages.
+- If the output format changes (new post-processing), register a new version with its signature.
+- Before deploying, validate with `mlflow.models.predict()`: it tests the model in an isolated environment and catches missing dependencies.
+
+## 3. Model Serving and access control
+
+To deploy: register in Unity Catalog, then create the endpoint (or `agents.deploy(name, version)` for agents). `deploy()` creates the endpoint, credentials, Review App, tracing and inference tables.
+
+**Who can call the endpoint** (endpoint permissions):
+
+| Level | Allows |
+|---|---|
+| **Can View** | See the endpoint |
+| **Can Query** | See and query |
+| **Can Manage** | Also change configuration, delete and grant permissions |
+
+**What the endpoint can reach** (authentication to other resources):
+
+| Method | Acts as | When |
+|---|---|---|
+| **Automatic passthrough** | A system service principal with short-lived credentials | Databricks resources, same access for everyone. Declared in `resources` |
+| **On-behalf-of-user** | The calling user | Row filters, column masks, per-user auditing |
+| **Manual** | The credential you provide | External services, Prompt Registry |
+
+<p class="code-label">Python</p>
+
+```python
+from mlflow.models.resources import (
+    DatabricksServingEndpoint,
+    DatabricksVectorSearchIndex,
+)
+
+resources = [
+    DatabricksServingEndpoint(endpoint_name="databricks-meta-llama-3-3-70b-instruct"),
+    DatabricksVectorSearchIndex(index_name="prod.hr.chunks_index"),
+]
+mlflow.pyfunc.log_model(name="agent", python_model="agent.py",
+                        input_example=example, resources=resources)
+```
+
+- Secrets: environment variables with the reference `{{secrets/scope/key}}`. Never a token in the code.
+- OBO (preview): an admin enables it, you declare scopes at logging time and create the client **inside `predict`**.
+- The endpoint uses the identity of whoever created it to reach Unity Catalog: in production, create it with a service principal.
+- **Scale to zero** saves money, but the first request pays the cold start.
+
+<Trap title="Exam trap">
+`Can Query` on the endpoint controls **who calls the agent**, not **what data the agent reads**. For different data per user the answer is on-behalf-of-user, not an instruction in the prompt.
+</Trap>
+
+## 4. Foundation Model APIs and batch with ai_query
+
+| Mode | Use it for |
+|---|---|
+| **Pay-per-token** | Getting started, prototypes, variable load |
+| **Provisioned throughput** | Production with performance guarantees, fine-tuned models |
+| **AI Functions** (`ai_query`) | Batch inference |
+| **External models** | Governing models hosted elsewhere (OpenAI, Anthropic, etc.) |
+
+A chain that calls Foundation Model APIs is served as a **custom model on CPU**: the GPU already sits behind the LLM endpoint. Declare that endpoint in `resources`. The API is OpenAI-compatible.
+
+### ai_query
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Foundation model: the request is a STRING
+SELECT id,
+       ai_query('databricks-meta-llama-3-3-70b-instruct',
+                'Summarize in one line: ' || review,
+                failOnError => false) AS summary
+FROM main.retail.reviews;
+
+-- Custom endpoint: STRUCT with the signature field names
+SELECT id,
+       ai_query('triage-endpoint',
+                request => named_struct('question', body),
+                failOnError => false) AS triage
+FROM main.support.tickets;
+```
+
+- Schedule it with **Lakeflow Jobs**, or put it inside a pipeline or Structured Streaming.
+- `failOnError => false` keeps the good rows and returns the error for the bad ones. Current docs also name models as `system.ai.*`.
+- `modelParameters` sets `max_tokens` or `temperature`; `responseFormat` forces structured output.
+- Send the whole table in one query: the function parallelizes and retries by itself. It does not run on Classic SQL warehouses.
+- If a task-specific function exists (`ai_classify`, `ai_extract`, `ai_summarize`), try it first; `ai_query` is for controlling the model and prompt.
+
+## 5. AI Search (Vector Search)
+
+- **Endpoint:** the compute that serves queries. Hosts up to 50 indexes.
+- **Index:** a Unity Catalog object with vectors and metadata.
+
+| Index type | Who computes embeddings | Sync |
+|---|---|---|
+| **Delta Sync, managed embeddings** | Databricks | From the source table |
+| **Delta Sync, self-managed** | You (`array<float>` column) | From the source table |
+| **Direct Vector Access** | You | Manual: `upsert` and `delete` through the API. Standard only |
+
+### Choosing a configuration
+
+| Criterion | Standard | Storage-optimized |
+|---|---|---|
+| Capacity (dim. 768) | ~320 million | Over 1 billion |
+| Latency | Low (tens of ms) | Hundreds of ms |
+| Cost per vector | Higher | Much lower |
+| Sync | Continuous or Triggered | **Triggered only** |
+| High QPS (`target_qps`) | Yes | No |
+
+- **Continuous:** latency of seconds, more expensive. **Triggered:** cheaper, you start it.
+- For standard, the source table needs a **change data feed** (row tracking enables it automatically).
+- More dimensions = potentially better quality, but more latency and cost.
+- Changing the schema means creating a new index and then switching traffic.
+
+### Create and query
+
+<p class="code-label">Python</p>
+
+```python
+from databricks.ai_search.client import AISearchClient
+
+client = AISearchClient()
+client.create_endpoint(name="hr_endpoint", endpoint_type="STANDARD")
+
+index = client.create_delta_sync_index(
+    endpoint_name="hr_endpoint",
+    source_table_name="main.hr.chunks",
+    index_name="main.hr.chunks_index",
+    pipeline_type="TRIGGERED",
+    primary_key="chunk_id",
+    embedding_source_column="text",
+    embedding_model_endpoint_name="databricks-gte-large-en",
+)
+
+index.sync()  # after loading documents
+results = index.similarity_search(
+    query_text="error E-4012",
+    columns=["chunk_id", "text"],
+    query_type="hybrid",
+    num_results=5,
+)
+```
+
+- Older code and docs use `VectorSearchClient`: it is the same service.
+- `query_type`: `ann` (default), `hybrid` (vectors + BM25) or `FULL_TEXT` (Beta).
+- **Filters:** a dictionary on standard; a SQL-like string (`"language = 'en'"`) on storage-optimized.
+- **Reranker:** better ordering at the cost of latency.
+- Similarity uses L2 distance (HNSW). Normalize vectors if you want the cosine ranking.
+- To query: `USE CATALOG`, `USE SCHEMA` and `SELECT` on the index. There are no row-level permissions: filter from the application.
+
+<Trap title="Exam trap">
+If the scenario asks for **minimum latency and many queries per second**, hybrid and reranking work against you. If it asks for **exact codes, SKUs or names**, hybrid is the answer.
+</Trap>
+
+## 6. Memory and structured data
+
+A served model keeps no state: there are several replicas and they can shut down.
+
+| Need | Where |
+|---|---|
+| Conversation history (short term) | Sessions or checkpoints on **Lakebase** (LangGraph checkpointer) |
+| Preferences and facts across conversations | Agent memory on **Lakebase**, per user |
+| Exact data by key (order, customer) | Online Feature Store or Lakebase, queried as a tool |
+| Analytical questions over tables | Genie |
+| Unstructured documents | AI Search |
+
+- Lakebase is managed Postgres (OLTP). A Delta table is for analytics, not for low-latency reads and writes on every turn.
+- Databricks now offers managed **agent sessions** and **agent memory** (both Beta). The variant where you manage your own schema in Lakebase is marked legacy.
+
+## 7. MCP servers
+
+**MCP** is the standard an agent uses to discover and call tools.
+
+| Type | What it is | When |
+|---|---|---|
+| **Managed** (provided by Databricks) | Genie, AI Search, Unity Catalog functions, SQL | Data and tools already in Databricks |
+| **External** | A third-party server registered with a Unity Catalog HTTP connection | The vendor already has an MCP |
+| **Custom** | Your server, hosted on **Databricks Apps** (URL ending in `/mcp`) | Your own logic or a REST API without MCP |
+
+- The external credential lives in the connection (shared or per user), not in the prompt or the code. The exam also mentions **Databricks secrets**.
+- External servers must speak **Streamable HTTP**.
+- The classic endpoints are `/api/2.0/mcp/...` (genie, ai-search, functions, sql). Current docs recommend the `system.ai.*` MCPs governed by Unity Gateway.
+- In Python: `DatabricksMCPClient` (package `databricks-mcp`). When deploying to Model Serving, also declare the resources behind the MCP.
+
+## 8. CI/CD and prompt lifecycle
+
+### Prompt Registry (MLflow, Beta)
+
+<p class="code-label">Python</p>
+
+```python
+mlflow.genai.register_prompt(
+    name="main.agents.support",
+    template="You are a support agent. Answer: {{question}}",
+    commit_message="Shorter tone",
+)
+mlflow.genai.set_prompt_alias("main.agents.support", alias="production", version=3)
+prompt = mlflow.genai.load_prompt("prompts:/main.agents.support@production")
+```
+
+- Each `register_prompt` creates an **immutable version**. The **alias** (`dev`, `staging`, `production`) is a movable pointer.
+- The app loads by alias: promoting or rolling back needs no redeploy (the client caches for a moment).
+- From an agent on Model Serving, Prompt Registry access uses **manual authentication**.
+
+### Release flow
+
+1. Unit tests for each tool and for the retriever on their own.
+2. `mlflow.genai.evaluate()` over an evaluation dataset as a **gate** in staging.
+3. Promote the same code with **Declarative Automation Bundles** (per-environment variables: catalog, endpoint, index).
+4. Move the prompt or model alias only if the gate passes.
+5. Update the index with a job task (`index.sync()`) after ingestion.
+
+<Trap title="Exam trap">
+Editing in production, overwriting prompt files or deleting and recreating the index on every release are the usual distractors: they lose history, control or availability.
+</Trap>
+
+## 9. User interfaces
+
+| Scenario | Interface |
+|---|---|
+| Chat or app with its own screens, corporate login | **Databricks Apps** (Streamlit, Gradio, Dash, React) |
+| Users who live in Teams or Slack and ask about data | **Databricks Genie** app for Teams or Slack |
+| Experts rating answers | **Review App** |
+| Trying prompts and tools | **AI Playground** |
+| Another system consuming the agent | The endpoint REST API |
+
+- In Apps, **app authorization** acts as the app service principal (same for everyone); **user authorization** acts as the user.
+- Calls go out from the app backend. Never put tokens in the browser.
+- Genie through the API: you start a conversation and poll the status until it finishes.
+
+<Tip title="Newer material that may not be on the exam">
+For new agents, current docs recommend the **Agent Bricks CLI**, which deploys them on Databricks Apps. The exam guide still asks about the MLflow → Unity Catalog → Model Serving flow.
+</Tip>
+
+<HandsOn id="genai-m4" title="Hands-on minimum" note="Short tasks in Databricks Free Edition (workspace catalog). Availability of some features depends on your workspace. Tick them off as you go.">
+- Build a `prompt | llm | StrOutputParser()` chain with a Foundation Model APIs model.
+- Wrap it in a `pyfunc` with input cleaning and an output disclaimer; log it with `input_example` and register it in `workspace.default`. Check the signature in Catalog Explorer.
+- Create a Delta table of chunks with change data feed, an AI Search endpoint and a triggered Delta Sync index. Insert rows, run `sync` and compare `ann` with `hybrid`.
+- Run `ai_query` over 20 rows with `failOnError => false`.
+- Register two versions of a prompt, move the `production` alias and roll back.
+- Open Unity Gateway, browse the MCP list and try one from AI Playground.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Use |
+|---|---|
+| Pre- and post-processing | `pyfunc.PythonModel.predict` |
+| Load something only once | `load_context` |
+| Package a file | `artifacts` |
+| Register in UC | `databricks-uc` + 3 levels + signature |
+| The endpoint to reach an index or LLM | `resources` at logging time |
+| Per-user permissions | On-behalf-of-user |
+| Call an external service | Secrets as environment variables or a UC connection |
+| Millions of rows, no rush | `ai_query` in a job |
+| Over 320M vectors, low cost | Storage-optimized |
+| Minimum latency | Standard, `ann`, no reranker |
+| Exact codes + meaning | `query_type="hybrid"` |
+| Memory across sessions | Lakebase |
+| Prompt rollback | Move the alias |
+| Your own tool over MCP | Custom MCP on Apps |
+| Users in Teams or Slack | Databricks Genie app |

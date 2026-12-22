@@ -8,6 +8,12 @@ import { m4 } from './databricks-data-engineer-associate/m4-jobs';
 import { m5 } from './databricks-data-engineer-associate/m5-cicd';
 import { m6 } from './databricks-data-engineer-associate/m6-troubleshooting';
 import { m7 } from './databricks-data-engineer-associate/m7-governance';
+import { m1 as g1 } from './databricks-generative-ai-engineer-associate/m1-design';
+import { m2 as g2 } from './databricks-generative-ai-engineer-associate/m2-data-prep';
+import { m3 as g3 } from './databricks-generative-ai-engineer-associate/m3-app-dev';
+import { m4 as g4 } from './databricks-generative-ai-engineer-associate/m4-deploy';
+import { m5 as g5 } from './databricks-generative-ai-engineer-associate/m5-governance';
+import { m6 as g6 } from './databricks-generative-ai-engineer-associate/m6-evaluation';
 
 export const BANKS: Record<string, ModuleBank> = {
 	'databricks-data-engineer-associate': {
@@ -18,5 +24,13 @@ export const BANKS: Record<string, ModuleBank> = {
 		'm5-cicd': m5,
 		'm6-troubleshooting': m6,
 		'm7-governance': m7,
+	},
+	'databricks-generative-ai-engineer-associate': {
+		'm1-design': g1,
+		'm2-data-prep': g2,
+		'm3-app-dev': g3,
+		'm4-deploy': g4,
+		'm5-governance': g5,
+		'm6-evaluation': g6,
 	},
 };

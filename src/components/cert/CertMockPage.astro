@@ -1,0 +1,44 @@
+---
+import CertLayout from './CertLayout.astro';
+import CertBar from './CertBar.astro';
+import MockExam from './MockExam.astro';
+import { getCert } from '../../data/certificaciones';
+import { SITE_TITLE } from '../../consts';
+import { t } from './i18n';
+
+interface Props {
+	lang: 'es' | 'en';
+	certSlug: string;
+}
+const { lang, certSlug } = Astro.props;
+const s = t(lang);
+const cert = getCert(certSlug)!;
+const shortName = cert.name.replace('Databricks Certified ', '');
+const base = `/${lang}/certificaciones/${cert.slug}`;
+---
+
+<CertLayout lang={lang} title={`${s.mock} · ${shortName} · ${SITE_TITLE}`} description={cert.tagline[lang]} image={cert.badge}>
+	<div class="cert-wrap">
+		<CertBar
+			lang={lang}
+			crumbs={[
+				{ label: s.section, href: `/${lang}/certificaciones` },
+				{ label: shortName, href: base },
+				{ label: s.mock },
+			]}
+		/>
+		<div class="mk-page">
+			<p class="cert-eyebrow">{cert.name}</p>
+			<h1>{s.mock}</h1>
+			<p class="cert-lead">{s.mockLead}</p>
+			<MockExam lang={lang} certSlug={cert.slug} />
+		</div>
+	</div>
+</CertLayout>
+
+<style>
+	.mk-page {
+		max-width: 860px;
+		margin: 0 auto;
+	}
+</style>

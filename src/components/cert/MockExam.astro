@@ -1,0 +1,712 @@
+---
+// Simulacro con todas las preguntas de una certificación.
+// Modo Práctica: se comprueba pregunta por pregunta. Modo Examen: con tiempo, resultados al final.
+// Las preguntas se renderizan en el servidor en un "pool" oculto y el script las clona.
+// El intento en curso se guarda en localStorage (no hay backend).
+import QuestionCard from './QuestionCard.astro';
+import { getCert } from '../../data/certificaciones';
+import { BANKS } from '../../data/certificaciones/banks';
+
+interface Props {
+	lang: 'es' | 'en';
+	certSlug: string;
+}
+const { lang, certSlug } = Astro.props;
+const cert = getCert(certSlug)!;
+const items = cert.sections.flatMap((sec) =>
+	(BANKS[cert.slug]?.[sec.slug] ?? []).flatMap((r) => r.questions.map((q) => ({ q, sec }))),
+);
+const total = items.length;
+const multi = items.filter((x) => Array.isArray(x.q.answer)).length;
+const quota = cert.sections.map((s) => ({ n: s.n, title: s.title, weight: s.weight, questions: s.questions }));
+const examSize = Math.min(45, total);
+
+const L =
+	lang === 'es'
+		? {
+				tabSim: 'Simulacro',
+				tabBank: 'Banco de preguntas',
+				inBank: 'preguntas en el banco',
+				perExam: 'como en el examen real',
+				ref: 'referencia para aprobar (no oficial)',
+				multi: 'con dos respuestas',
+				newTitle: 'Nuevo simulacro',
+				mode: 'Modo',
+				practice: 'Práctica',
+				practiceDesc: 'Compruebas cada pregunta al momento y ves la explicación.',
+				exam: 'Examen',
+				examDesc: 'Contra el reloj, sin pistas. El resultado y las explicaciones salen al final.',
+				count: 'Cantidad de preguntas',
+				all: 'Todas',
+				timer: 'Cronómetro con límite (2 min por pregunta)',
+				start: 'Comenzar',
+				resume: 'Continuar intento guardado',
+				howto: [
+					'Las preguntas y las opciones salen en orden aleatorio en cada intento.',
+					'Con 45 preguntas se respeta el peso oficial de cada sección.',
+					'Puedes avanzar, retroceder y marcar preguntas para revisarlas.',
+					'Si cierras la página, tu intento queda guardado en este navegador.',
+				],
+				prev: '← Anterior',
+				next: 'Siguiente →',
+				flag: 'Marcar para revisar',
+				unflag: 'Quitar marca',
+				check: 'Comprobar respuesta',
+				map: 'Mapa del intento',
+				answered: 'respondidas',
+				legendAnswered: 'Respondida',
+				legendEmpty: 'Sin responder',
+				legendFlag: 'Marcada',
+				finish: 'Terminar',
+				confirmYes: 'Sí, ver resultados',
+				confirmNo: 'Seguir respondiendo',
+				confirmAll: '¿Terminar el intento y ver los resultados?',
+				confirmBlank: 'Te quedan {n} sin responder. ¿Terminar de todos modos?',
+				discard: 'Salir y descartar',
+				pos: 'Pregunta {i} de {n}',
+				left: 'Quedan',
+				score: 'puntaje',
+				pass: 'Sobre la referencia',
+				fail: 'Bajo la referencia',
+				titlePass: 'Vas bien encaminado',
+				titleFail: 'Todavía falta repaso',
+				correct: 'correctas',
+				wrong: 'incorrectas',
+				blank: 'sin responder',
+				time: 'tiempo',
+				bySection: 'Resultado por sección',
+				newAttempt: 'Nuevo simulacro',
+				retry: 'Repetir solo las falladas',
+				fAll: 'Todas',
+				fWrong: 'Incorrectas y en blanco',
+				fRight: 'Correctas',
+				fFlag: 'Marcadas',
+				none: 'No hay preguntas en este filtro.',
+				okWord: 'Correcta',
+				koWord: 'Incorrecta',
+				blankWord: 'Sin responder',
+				search: 'Buscar por palabra clave, p. ej. Delta, MLflow, guardrail…',
+				shown: '{n} de {t} preguntas',
+				last: 'Último intento: {ok}/{n} ({pct}%) · mejor: {best}%',
+				note: 'Preguntas originales escritas a partir de la guía oficial y la documentación. No son preguntas del examen real.',
+			}
+		: {
+				tabSim: 'Mock exam',
+				tabBank: 'Question bank',
+				inBank: 'questions in the bank',
+				perExam: 'like the real exam',
+				ref: 'passing reference (unofficial)',
+				multi: 'with two answers',
+				newTitle: 'New attempt',
+				mode: 'Mode',
+				practice: 'Practice',
+				practiceDesc: 'Check each question as you go and read the explanation.',
+				exam: 'Exam',
+				examDesc: 'Timed, no hints. Score and explanations come at the end.',
+				count: 'Number of questions',
+				all: 'All',
+				timer: 'Countdown timer (2 min per question)',
+				start: 'Start',
+				resume: 'Resume saved attempt',
+				howto: [
+					'Questions and options are shuffled on every attempt.',
+					'With 45 questions the official weight of each section is kept.',
+					'You can move back and forth and flag questions for review.',
+					'If you close the page, your attempt stays saved in this browser.',
+				],
+				prev: '← Previous',
+				next: 'Next →',
+				flag: 'Flag for review',
+				unflag: 'Remove flag',
+				check: 'Check answer',
+				map: 'Attempt map',
+				answered: 'answered',
+				legendAnswered: 'Answered',
+				legendEmpty: 'Unanswered',
+				legendFlag: 'Flagged',
+				finish: 'Finish',
+				confirmYes: 'Yes, show results',
+				confirmNo: 'Keep answering',
+				confirmAll: 'Finish the attempt and see your results?',
+				confirmBlank: 'You still have {n} unanswered. Finish anyway?',
+				discard: 'Quit and discard',
+				pos: 'Question {i} of {n}',
+				left: 'Left',
+				score: 'score',
+				pass: 'Above reference',
+				fail: 'Below reference',
+				titlePass: 'You are on track',
+				titleFail: 'More review needed',
+				correct: 'correct',
+				wrong: 'incorrect',
+				blank: 'unanswered',
+				time: 'time',
+				bySection: 'Score by section',
+				newAttempt: 'New attempt',
+				retry: 'Retry only the missed ones',
+				fAll: 'All',
+				fWrong: 'Incorrect and blank',
+				fRight: 'Correct',
+				fFlag: 'Flagged',
+				none: 'No questions in this filter.',
+				okWord: 'Correct',
+				koWord: 'Incorrect',
+				blankWord: 'Unanswered',
+				search: 'Search by keyword, e.g. Delta, MLflow, guardrail…',
+				shown: '{n} of {t} questions',
+				last: 'Last attempt: {ok}/{n} ({pct}%) · best: {best}%',
+				note: 'Original questions written from the official guide and documentation. They are not real exam questions.',
+			};
+const counts = [...new Set([20, examSize, total])].filter((n) => n <= total).sort((a, b) => a - b);
+---
+
+<section
+	class="mock"
+	data-mock
+	data-key={`cert-mock:${cert.slug}`}
+	data-quota={JSON.stringify(quota)}
+	data-labels={JSON.stringify(L)}
+>
+	<div class="mk-tabs" role="tablist">
+		<button type="button" role="tab" data-tab="sim" aria-selected="true">{L.tabSim}</button>
+		<button type="button" role="tab" data-tab="bank" aria-selected="false">{L.tabBank}</button>
+	</div>
+
+	<div data-view="home">
+		<div class="mk-facts">
+			<div><b>{total}</b><span>{L.inBank}</span></div>
+			<div><b>{examSize}</b><span>{L.perExam}</span></div>
+			<div><b>70%</b><span>{L.ref}</span></div>
+			{multi > 0 && <div><b>{multi}</b><span>{L.multi}</span></div>}
+		</div>
+		<div class="mk-panel">
+			<h2>{L.newTitle}</h2>
+			<ul class="cert-list">{L.howto.map((x) => <li>{x}</li>)}</ul>
+
+			<p class="mk-label">{L.mode}</p>
+			<div class="mk-modes">
+				<label><input type="radio" name="mk-mode" value="practice" checked /><span><b>{L.practice}</b>{L.practiceDesc}</span></label>
+				<label><input type="radio" name="mk-mode" value="exam" /><span><b>{L.exam}</b>{L.examDesc}</span></label>
+			</div>
+
+			<p class="mk-label">{L.count}</p>
+			<div class="mk-seg">
+				{
+					counts.map((n) => (
+						<label>
+							<input type="radio" name="mk-count" value={n} checked={n === examSize} />
+							<span>{n === total ? `${L.all} (${n})` : n}</span>
+						</label>
+					))
+				}
+			</div>
+
+			<label class="mk-check" data-timer-field hidden><input type="checkbox" data-timer checked /> {L.timer}</label>
+
+			<div class="mk-row">
+				<button type="button" class="btn-cert primary" data-start>{L.start}</button>
+				<button type="button" class="btn-cert" data-resume hidden>{L.resume}</button>
+			</div>
+			<p class="mk-last" data-last hidden></p>
+			<p class="cert-note">{L.note}</p>
+		</div>
+	</div>
+
+	<div data-view="run" hidden>
+		<div class="mk-bar">
+			<div class="mk-meta">
+				<strong data-pos></strong>
+				<span data-answered></span>
+				<span class="mk-timer" data-clock></span>
+			</div>
+			<div class="mk-prog"><i data-prog></i></div>
+		</div>
+		<div class="quiz mk-card"><ol class="quiz-list" data-slot></ol></div>
+		<div class="mk-nav">
+			<div class="mk-row">
+				<button type="button" class="btn-cert" data-prev>{L.prev}</button>
+				<button type="button" class="btn-cert" data-flag>{L.flag}</button>
+			</div>
+			<div class="mk-row">
+				<button type="button" class="btn-cert primary" data-check hidden>{L.check}</button>
+				<button type="button" class="btn-cert" data-next>{L.next}</button>
+			</div>
+		</div>
+		<p class="mk-label">{L.map}</p>
+		<div class="mk-grid" data-grid></div>
+		<p class="mk-legend">
+			<span><i class="answered"></i>{L.legendAnswered}</span>
+			<span><i></i>{L.legendEmpty}</span>
+			<span><i class="flagged"></i>{L.legendFlag}</span>
+		</p>
+		<div class="mk-row">
+			<button type="button" class="btn-cert" data-finish>{L.finish}</button>
+			<button type="button" class="mk-link" data-discard>{L.discard}</button>
+		</div>
+		<div class="mk-confirm" data-confirm hidden>
+			<p data-confirm-msg></p>
+			<div class="mk-row">
+				<button type="button" class="btn-cert primary" data-yes>{L.confirmYes}</button>
+				<button type="button" class="btn-cert" data-no>{L.confirmNo}</button>
+			</div>
+		</div>
+	</div>
+
+	<div data-view="results" hidden>
+		<div class="mk-score">
+			<div class="mk-dial" data-dial><div><b data-pct></b><span>{L.score}</span></div></div>
+			<div class="mk-verdict">
+				<span class="chip" data-chip></span>
+				<h2 data-title></h2>
+				<p class="mk-stats">
+					<span><b data-ok></b> {L.correct}</span>
+					<span><b data-bad></b> {L.wrong}</span>
+					<span><b data-blank></b> {L.blank}</span>
+					<span><b data-time></b> {L.time}</span>
+				</p>
+				<div class="mk-row">
+					<button type="button" class="btn-cert primary" data-new>{L.newAttempt}</button>
+					<button type="button" class="btn-cert" data-retry>{L.retry}</button>
+				</div>
+			</div>
+		</div>
+		<div class="mk-panel">
+			<h3>{L.bySection}</h3>
+			<ul class="mk-sections" data-sections></ul>
+		</div>
+		<div class="mk-filters">
+			<button type="button" data-f="all" aria-pressed="true">{L.fAll}</button>
+			<button type="button" data-f="wrong" aria-pressed="false">{L.fWrong}</button>
+			<button type="button" data-f="right" aria-pressed="false">{L.fRight}</button>
+			<button type="button" data-f="flag" aria-pressed="false">{L.fFlag}</button>
+		</div>
+		<div class="quiz"><ol class="quiz-list" data-review></ol></div>
+	</div>
+
+	<div data-view="bank" hidden>
+		<input class="mk-search" type="search" data-search placeholder={L.search} aria-label={L.tabBank} />
+		<p class="mk-count" data-count></p>
+		<div class="quiz"><ol class="quiz-list" data-banklist></ol></div>
+	</div>
+
+	<ol data-pool hidden>
+		{
+			items.map(({ q, sec }) => (
+				<li class="q" data-id={q.id} data-section={sec.n} data-answer={JSON.stringify(([] as number[]).concat(q.answer))}>
+					<div class="q-num" />
+					<QuestionCard q={q} lang={lang} />
+				</li>
+			))
+		}
+	</ol>
+</section>
+
+<script>
+	type Mode = 'practice' | 'exam';
+	interface State {
+		mode: Mode;
+		ids: string[];
+		order: Record<string, number[]>;
+		ans: Record<string, number[]>;
+		checked: Record<string, boolean>;
+		flags: Record<string, boolean>;
+		i: number;
+		elapsed: number;
+		limit: number | null;
+		done: boolean;
+	}
+	interface Quota { n: number; title: string; weight: number; questions: number }
+
+	const shuffle = <T,>(list: T[]) => {
+		const a = list.slice();
+		for (let i = a.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[a[i], a[j]] = [a[j], a[i]];
+		}
+		return a;
+	};
+	const fmt = (s: number) => {
+		const x = Math.max(0, s);
+		const h = Math.floor(x / 3600);
+		const m = Math.floor((x % 3600) / 60);
+		const mm = h ? String(m).padStart(2, '0') : String(m);
+		return `${h ? `${h}:` : ''}${mm}:${String(x % 60).padStart(2, '0')}`;
+	};
+	const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k]));
+
+	function initMock(root: HTMLElement) {
+		const key = root.dataset.key!;
+		const L = JSON.parse(root.dataset.labels!);
+		const quota: Quota[] = JSON.parse(root.dataset.quota!);
+		const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const pool = new Map<string, HTMLLIElement>();
+		root.querySelectorAll<HTMLLIElement>('[data-pool] > li').forEach((li) => pool.set(li.dataset.id!, li));
+
+		let S: State | null = null;
+		let tab: 'sim' | 'bank' = 'sim';
+		let filter = 'all';
+
+		const load = <T,>(k: string): T | null => {
+			try {
+				return JSON.parse(localStorage.getItem(k) || 'null');
+			} catch {
+				return null;
+			}
+		};
+		const save = () => {
+			try {
+				if (S && !S.done) localStorage.setItem(key, JSON.stringify(S));
+				else localStorage.removeItem(key);
+			} catch {}
+		};
+
+		const answerOf = (id: string): number[] => JSON.parse(pool.get(id)!.dataset.answer!);
+		const isRight = (id: string) => {
+			const sel = S!.ans[id] ?? [];
+			const answer = answerOf(id);
+			return sel.length === answer.length && sel.every((x) => answer.includes(x));
+		};
+
+		// Copia de una pregunta con su orden de opciones, selección y (si toca) la corrección.
+		const card = (id: string, num: number, order: number[] | null, sel: number[], reveal: boolean) => {
+			const li = pool.get(id)!.cloneNode(true) as HTMLLIElement;
+			const answer = answerOf(id);
+			li.querySelector('.q-num')!.textContent = String(num);
+			const box = li.querySelector<HTMLElement>('.q-opts')!;
+			const opts = Array.from(box.querySelectorAll<HTMLButtonElement>('.q-opt'));
+			const letters: string[] = [];
+			(order ?? opts.map((_, i) => i)).forEach((orig, pos) => {
+				const o = opts[orig];
+				const chosen = sel.includes(orig);
+				o.querySelector('.q-letter')!.textContent = 'ABCDE'[pos];
+				o.classList.toggle('sel', chosen);
+				o.setAttribute('aria-pressed', String(chosen));
+				if (reveal) {
+					o.disabled = true;
+					if (answer.includes(orig)) {
+						o.classList.add('is-correct');
+						letters.push('ABCDE'[pos]);
+					} else if (chosen) o.classList.add('is-wrong');
+				}
+				box.appendChild(o);
+			});
+			if (reveal) {
+				const ok = sel.length === answer.length && sel.every((x) => answer.includes(x));
+				const bank = order === null;
+				li.classList.add('graded');
+				if (!bank) li.classList.add(ok ? 'ok' : 'ko');
+				const fb = li.querySelector<HTMLElement>('.q-feedback')!;
+				fb.hidden = false;
+				const v = fb.querySelector<HTMLElement>('.q-verdict')!;
+				v.textContent = bank
+					? `✓ ${letters.join(', ')}`
+					: ok
+						? `✓ ${L.okWord}`
+						: `✗ ${sel.length ? L.koWord : L.blankWord} → ${letters.join(', ')}`;
+			}
+			return li;
+		};
+
+		const view = (name: string) => {
+			// El header del sitio es sticky: la barra del intento se pega justo debajo.
+			root.style.setProperty('--mk-top', `${document.querySelector<HTMLElement>('body > header')?.offsetHeight ?? 0}px`);
+			root.querySelectorAll<HTMLElement>('[data-view]').forEach((v) => (v.hidden = v.dataset.view !== name));
+			root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+				b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+				// Con un examen en curso, el banco (que muestra respuestas) queda bloqueado.
+				b.disabled = b.dataset.tab === 'bank' && !!S && !S.done && S.mode === 'exam';
+			});
+		};
+		const toTop = () => {
+			if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+		};
+
+		/* ── Inicio ── */
+		const home = () => {
+			const saved = load<State>(key);
+			$('[data-resume]').hidden = !saved;
+			const h = load<{ ok: number; n: number; pct: number; best: number }>(`${key}:history`);
+			const last = $('[data-last]');
+			last.hidden = !h;
+			if (h) last.textContent = fill(L.last, h);
+			view('home');
+		};
+
+		const pick = (n: number) => {
+			if (n >= pool.size) return shuffle([...pool.keys()]);
+			const bySection = quota.map((q) => shuffle([...pool.keys()].filter((id) => Number(pool.get(id)!.dataset.section) === q.n)));
+			// Reparto por peso oficial (mayor resto).
+			const totalW = quota.reduce((a, q) => a + q.weight, 0);
+			const raw = quota.map((q) => (n === 45 ? q.questions : (q.weight / totalW) * n));
+			const take = raw.map(Math.floor);
+			raw
+				.map((r, i) => ({ i, rest: r - take[i] }))
+				.sort((a, b) => b.rest - a.rest)
+				.slice(0, Math.max(0, n - take.reduce((a, b) => a + b, 0)))
+				.forEach(({ i }) => take[i]++);
+			const chosen = bySection.flatMap((ids, i) => ids.slice(0, take[i]));
+			const rest = shuffle([...pool.keys()].filter((id) => !chosen.includes(id)));
+			return shuffle([...chosen, ...rest].slice(0, n));
+		};
+
+		const start = (ids: string[], mode: Mode, timed: boolean) => {
+			const order: Record<string, number[]> = {};
+			ids.forEach((id) => {
+				order[id] = shuffle(Array.from({ length: pool.get(id)!.querySelectorAll('.q-opt').length }, (_, i) => i));
+			});
+			S = { mode, ids, order, ans: {}, checked: {}, flags: {}, i: 0, elapsed: 0, limit: timed ? ids.length * 120 : null, done: false };
+			tab = 'sim';
+			save();
+			run();
+			toTop();
+		};
+
+		/* ── Intento en curso ── */
+		const clock = () => {
+			if (!S) return;
+			const el = $('[data-clock]');
+			const left = S.limit === null ? null : S.limit - S.elapsed;
+			el.textContent = left === null ? fmt(S.elapsed) : `${L.left} ${fmt(left)}`;
+			el.classList.toggle('low', left !== null && left < 300);
+		};
+
+		const run = () => {
+			if (!S) return;
+			const id = S.ids[S.i];
+			const sel = S.ans[id] ?? [];
+			const checked = !!S.checked[id];
+			$('[data-pos]').textContent = fill(L.pos, { i: S.i + 1, n: S.ids.length });
+			const answered = S.ids.filter((x) => (S!.ans[x] ?? []).length).length;
+			$('[data-answered]').textContent = `${answered} ${L.answered}`;
+			$('[data-prog]').style.width = `${(answered / S.ids.length) * 100}%`;
+			clock();
+			$('[data-slot]').replaceChildren(card(id, S.i + 1, S.order[id], sel, checked));
+			$<HTMLButtonElement>('[data-prev]').disabled = S.i === 0;
+			$<HTMLButtonElement>('[data-next]').disabled = S.i === S.ids.length - 1;
+			$('[data-flag]').textContent = S.flags[id] ? L.unflag : L.flag;
+			const check = $<HTMLButtonElement>('[data-check]');
+			check.hidden = S.mode !== 'practice' || checked;
+			check.disabled = sel.length !== answerOf(id).length;
+			$('[data-grid]').replaceChildren(
+				...S.ids.map((qid, n) => {
+					const b = document.createElement('button');
+					b.type = 'button';
+					b.textContent = String(n + 1);
+					if ((S!.ans[qid] ?? []).length) b.classList.add('answered');
+					if (S!.checked[qid]) b.classList.add(isRight(qid) ? 'ok' : 'ko');
+					if (S!.flags[qid]) b.classList.add('flagged');
+					if (n === S!.i) b.setAttribute('aria-current', 'step');
+					b.addEventListener('click', () => go(n));
+					return b;
+				}),
+			);
+			view('run');
+		};
+		const go = (i: number) => {
+			if (!S) return;
+			S.i = Math.max(0, Math.min(S.ids.length - 1, i));
+			save();
+			run();
+			toTop();
+		};
+
+		$('[data-slot]').addEventListener('click', (e) => {
+			const opt = (e.target as HTMLElement).closest<HTMLButtonElement>('.q-opt');
+			if (!opt || !S) return;
+			const id = S.ids[S.i];
+			if (S.checked[id]) return;
+			const orig = Number(opt.dataset.i);
+			const need = answerOf(id).length;
+			let sel = S.ans[id] ?? [];
+			if (need === 1) sel = [orig];
+			else if (sel.includes(orig)) sel = sel.filter((x) => x !== orig);
+			else if (sel.length < need) sel = [...sel, orig];
+			S.ans[id] = sel;
+			save();
+			run();
+		});
+
+		/* ── Resultados ── */
+		const review = () => {
+			if (!S) return;
+			const ids = S.ids.filter((id) => {
+				const right = isRight(id);
+				return filter === 'all' || (filter === 'right' && right) || (filter === 'wrong' && !right) || (filter === 'flag' && S!.flags[id]);
+			});
+			const list = $('[data-review]');
+			list.replaceChildren(...ids.map((id) => card(id, S!.ids.indexOf(id) + 1, S!.order[id], S!.ans[id] ?? [], true)));
+			if (!ids.length) {
+				const li = document.createElement('li');
+				li.className = 'mk-empty';
+				li.textContent = L.none;
+				list.appendChild(li);
+			}
+		};
+
+		const results = () => {
+			if (!S) return;
+			const n = S.ids.length;
+			const ok = S.ids.filter(isRight).length;
+			const blank = S.ids.filter((id) => !(S!.ans[id] ?? []).length).length;
+			const pct = Math.round((ok / n) * 100);
+			const pass = pct >= 70;
+			$('[data-pct]').textContent = `${pct}%`;
+			const dial = $('[data-dial]');
+			dial.style.setProperty('--pct', String(pct));
+			dial.classList.toggle('pass', pass);
+			const chip = $('[data-chip]');
+			chip.textContent = pass ? L.pass : L.fail;
+			chip.className = `chip ${pass ? 'good' : 'low'}`;
+			$('[data-title]').textContent = pass ? L.titlePass : L.titleFail;
+			$('[data-ok]').textContent = String(ok);
+			$('[data-bad]').textContent = String(n - ok - blank);
+			$('[data-blank]').textContent = String(blank);
+			$('[data-time]').textContent = fmt(S.elapsed);
+			$('[data-retry]').hidden = ok === n;
+			$('[data-sections]').replaceChildren(
+				...quota.flatMap((q) => {
+					const ids = S!.ids.filter((id) => Number(pool.get(id)!.dataset.section) === q.n);
+					if (!ids.length) return [];
+					const good = ids.filter(isRight).length;
+					const li = document.createElement('li');
+					const name = document.createElement('span');
+					name.textContent = q.title;
+					const num = document.createElement('b');
+					num.textContent = `${good}/${ids.length}`;
+					const bar = document.createElement('i');
+					bar.style.setProperty('--w', `${(good / ids.length) * 100}%`);
+					bar.classList.toggle('low', good / ids.length < 0.7);
+					li.append(name, num, bar);
+					return [li];
+				}),
+			);
+			filter = 'all';
+			root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
+			review();
+			view('results');
+		};
+
+		const finish = () => {
+			if (!S || S.done) return;
+			S.done = true;
+			save();
+			const n = S.ids.length;
+			const ok = S.ids.filter(isRight).length;
+			const pct = Math.round((ok / n) * 100);
+			const prev = load<{ best: number }>(`${key}:history`);
+			try {
+				localStorage.setItem(`${key}:history`, JSON.stringify({ ok, n, pct, best: Math.max(pct, prev?.best ?? 0) }));
+			} catch {}
+			results();
+			root.scrollIntoView({ block: 'start' });
+		};
+
+		/* ── Banco ── */
+		const bank = () => {
+			const term = $<HTMLInputElement>('[data-search]').value.trim().toLowerCase();
+			const ids = [...pool.keys()].filter((id) => !term || pool.get(id)!.textContent!.toLowerCase().includes(term));
+			$('[data-count]').textContent = fill(L.shown, { n: ids.length, t: pool.size });
+			$('[data-banklist]').replaceChildren(...ids.map((id, i) => card(id, i + 1, null, [], true)));
+			view('bank');
+		};
+
+		/* ── Eventos ── */
+		const radio = (name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
+		const timerField = $('[data-timer-field]');
+		root.querySelectorAll<HTMLInputElement>('input[name="mk-mode"]').forEach((r) =>
+			r.addEventListener('change', () => (timerField.hidden = radio('mk-mode') !== 'exam')),
+		);
+		timerField.hidden = radio('mk-mode') !== 'exam';
+
+		$('[data-start]').addEventListener('click', () => {
+			const mode = radio('mk-mode') as Mode;
+			start(pick(Number(radio('mk-count'))), mode, mode === 'exam' && $<HTMLInputElement>('[data-timer]').checked);
+		});
+		$('[data-resume]').addEventListener('click', () => {
+			const saved = load<State>(key);
+			// Descarta intentos guardados con preguntas que ya no existen.
+			if (saved && saved.ids.every((id) => pool.has(id))) {
+				S = saved;
+				run();
+			} else {
+				try {
+					localStorage.removeItem(key);
+				} catch {}
+				home();
+			}
+		});
+		$('[data-prev]').addEventListener('click', () => S && go(S.i - 1));
+		$('[data-next]').addEventListener('click', () => S && go(S.i + 1));
+		$('[data-flag]').addEventListener('click', () => {
+			if (!S) return;
+			const id = S.ids[S.i];
+			S.flags[id] = !S.flags[id];
+			save();
+			run();
+		});
+		$('[data-check]').addEventListener('click', () => {
+			if (!S) return;
+			S.checked[S.ids[S.i]] = true;
+			save();
+			run();
+		});
+		const confirmBox = $('[data-confirm]');
+		$('[data-finish]').addEventListener('click', () => {
+			if (!S) return;
+			const blank = S.ids.filter((id) => !(S!.ans[id] ?? []).length).length;
+			$('[data-confirm-msg]').textContent = blank ? fill(L.confirmBlank, { n: blank }) : L.confirmAll;
+			confirmBox.hidden = false;
+			confirmBox.scrollIntoView({ block: 'nearest' });
+		});
+		$('[data-yes]').addEventListener('click', () => {
+			confirmBox.hidden = true;
+			finish();
+		});
+		$('[data-no]').addEventListener('click', () => (confirmBox.hidden = true));
+		$('[data-discard]').addEventListener('click', () => {
+			S = null;
+			save();
+			confirmBox.hidden = true;
+			home();
+		});
+		$('[data-new]').addEventListener('click', () => {
+			S = null;
+			home();
+			toTop();
+		});
+		$('[data-retry]').addEventListener('click', () => {
+			if (!S) return;
+			const missed = shuffle(S.ids.filter((id) => !isRight(id)));
+			start(missed, S.mode, S.limit !== null);
+		});
+		root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) =>
+			b.addEventListener('click', () => {
+				filter = b.dataset.f!;
+				root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+				review();
+			}),
+		);
+		root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+			b.addEventListener('click', () => {
+				tab = b.dataset.tab as 'sim' | 'bank';
+				if (tab === 'bank') bank();
+				else if (!S) home();
+				else if (S.done) results();
+				else run();
+			}),
+		);
+		$('[data-search]').addEventListener('input', bank);
+
+		window.setInterval(() => {
+			if (!S || S.done) return;
+			S.elapsed++;
+			save();
+			clock();
+			if (S.limit !== null && S.elapsed >= S.limit) finish();
+		}, 1000);
+
+		home();
+	}
+
+	document.querySelectorAll<HTMLElement>('[data-mock]').forEach(initMock);
+</script>

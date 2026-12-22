@@ -1,0 +1,298 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m3-app-dev
+title: Application Development
+minutes: 25
+updated: 2026-12-22
+---
+
+<Key>
+- **Es la sección más grande (30%).** Casi todo es elegir: herramienta, prompt, guardrail, LLM, modelo de embeddings, métrica.
+- **Primero las restricciones, después la mejor métrica.** Licencia, idioma, latencia, costo y contexto descartan; la calidad decide entre lo que queda.
+- **El chunk lo limita el modelo de embeddings**, no la ventana del LLM. Y la consulta también tiene que caber.
+- **Un guardrail hace cumplir algo**; un prompt solo lo pide, y un log o un juez solo lo observan.
+- **Agent Framework** (hoy parte de **Agent Bricks**) es agnóstico al framework: envuelves tu agente en `ResponsesAgent` y ganas tracing, evaluación y monitoreo.
+- **Evaluación** = offline, dataset curado, puede tener ground truth. **Monitoreo** = muestra de tráfico real, sin respuestas esperadas.
+- **Datos estructurados → Genie** (o SQL). **Documentos → AI Search.**
+</Key>
+
+## Nombres del examen y nombres actuales
+
+La guía (marzo 2026) usa nombres que Databricks ya cambió. En el examen puedes ver cualquiera de los dos.
+
+| En la guía | Hoy en la documentación |
+|---|---|
+| Mosaic AI Vector Search | **AI Search** |
+| Agent Framework | **Agent Bricks** |
+| Genie Spaces | **Genie Agents** |
+| AI Gateway | **Unity Gateway** |
+| Multiagent Supervisor | **Supervisor Agent** (legacy desde octubre 2026) |
+| Agent Monitoring | **Production monitoring** de MLflow |
+
+## 1. LangChain y herramientas similares
+
+Una **cadena** es una secuencia fija (prompt → modelo → parser). Un **agente** decide en cada paso qué herramienta usar. LangChain, LangGraph, LlamaIndex y OpenAI Agents SDK sirven en Databricks.
+
+| Componente (`databricks-langchain`) | Para qué sirve | No sirve para |
+|---|---|---|
+| `ChatDatabricks` | Llamar un modelo de chat en un endpoint | Buscar datos |
+| `DatabricksEmbeddings` | Convertir texto en vectores | Consultar un índice |
+| `VectorSearchRetrieverTool` | Exponer un índice de AI Search como herramienta | Agregar cifras de tablas |
+| `UCFunctionToolkit` | Exponer funciones de Unity Catalog como herramientas | Consultar índices |
+| `GenieAgent` | Preguntar en lenguaje natural a un Genie Agent | Buscar en documentos |
+
+<p class="code-label">Python</p>
+
+```python
+from databricks_langchain import ChatDatabricks, VectorSearchRetrieverTool, UCFunctionToolkit
+from langgraph.prebuilt import create_react_agent
+
+search = VectorSearchRetrieverTool(
+    index_name="main.support.manuals_index",
+    tool_name="search_manuals",
+    tool_description="Product manuals: setup, errors and warranty terms.",
+    num_results=5,
+    query_type="HYBRID",
+)
+uc = UCFunctionToolkit(function_names=["main.tools.get_order_status"])
+
+agent = create_react_agent(ChatDatabricks(endpoint="<chat-endpoint>"), tools=[search, *uc.tools])
+```
+
+El modelo elige la herramienta por su **nombre y descripción**. En funciones de Unity Catalog, los `COMMENT` cumplen ese papel y quien las llama necesita `EXECUTE`, `USE CATALOG` y `USE SCHEMA`.
+
+## 2. Prompts: enriquecer y ajustar
+
+### Enriquecer con campos, términos e intención
+
+Antes de recuperar, entiende la consulta:
+
+| Técnica | Qué hace | Cuándo |
+|---|---|---|
+| **Clasificar la intención** | Decide ruta o plantilla | Varios tipos de pedido |
+| **Extraer campos** | Saca id de pedido, producto, fecha | Hay datos para un lookup exacto o un filtro |
+| **Reescribir la consulta** | Vuelve autónoma una repregunta usando el historial | «¿Y eso cubre agua?» |
+| **Expandir** | Genera variantes y sinónimos | Falta recall |
+| **Filtrar por metadata** | Acota la búsqueda por producto, región, versión | El dato está en columnas del índice |
+
+<Trap>
+Un identificador (pedido, cuenta, SKU) pide **búsqueda exacta**, no similitud semántica ni fine-tuning. Si la repregunta recupera mal, arregla la consulta que entra al retriever, no solo el prompt final.
+</Trap>
+
+### Ajustar la respuesta desde un baseline
+
+| Problema del baseline | Ajuste |
+|---|---|
+| Formato libre o largo | Instrucciones explícitas y un ejemplo de la salida esperada |
+| Casos raros mal resueltos | Ejemplos **few-shot** de esos casos |
+| Razonamiento en varios pasos falla | Pedir pasos intermedios (chain-of-thought) |
+| Inventa datos | «Responde solo con el contexto; si no está, dilo» |
+| Tono incorrecto | Rol y audiencia en el system prompt |
+| JSON que no parsea | `response_format` |
+
+<p class="code-label">Python</p>
+
+```python
+response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ticket",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {"product": {"type": "string"}, "problem": {"type": "string"}},
+            "required": ["product", "problem"],
+        },
+    },
+}
+```
+
+`json_schema` fija los campos; `json_object` solo garantiza JSON. El soporte varía según el modelo. `max_tokens` trunca y `temperature` baja variación: ninguno define un formato. Si cambias de modelo, vuelve a probar el prompt.
+
+## 3. Guardrails
+
+| Capa | Ejemplo | Fuerza |
+|---|---|---|
+| Prompt | «No des consejo médico» | Orienta, se puede saltar |
+| Gateway | Filtros sobre entrada y salida, sin tocar el código | Bloquea o enmascara |
+| Código y permisos | Tope dentro de la herramienta, aprobación humana, mínimo privilegio | Determinista |
+
+### Unity Gateway: guardrails integrados (Beta)
+
+| Política | Fase | Acción |
+|---|---|---|
+| `system.ai.block_unsafe_content` | Entrada, salida o ambas | Deny |
+| `system.ai.block_jailbreak` | Solo entrada en model services | Deny |
+| `system.ai.block_hallucination` | Solo salida | Deny |
+| `system.ai.detect_sensitive_data` | Entrada, salida o ambas | Deny o **Mask** |
+
+Jailbreak, contenido inseguro y alucinación son jueces LLM; la detección de datos sensibles usa patrones. Existe un modo **Log** para probar sin bloquear.
+
+### AI Gateway en serving endpoints (legacy, lo más probable en preguntas antiguas)
+
+- **Safety filter** (Llama Guard) y **PII detection** con **Block**, **Mask** o **None**; la PII que detecta es de categorías de EE. UU.
+- Funciona en endpoints de Foundation Model APIs y modelos externos. **No** en endpoints de agentes ni de custom models.
+- Los guardrails de salida no se aplican a respuestas en streaming.
+
+<Trap>
+**Rate limit** controla volumen y **inference tables** registran: ninguno es un guardrail de contenido. **Block** detiene la petición; **Mask** la deja seguir sin el dato. Una acción irreversible (reembolso, borrado) se limita en la herramienta, no en el prompt.
+</Trap>
+
+## 4. Elegir LLM, embeddings y modelo desde un hub
+
+### LLM según la aplicación
+
+| Atributo de la app | Qué mirar |
+|---|---|
+| Documentos largos en una sola llamada | Ventana de contexto (entrada + salida) |
+| Alto volumen, baja latencia, tarea simple | Modelo pequeño que pase la barra de calidad |
+| Razonamiento complejo | Modelo más grande o de razonamiento |
+| Herramientas o JSON | Soporte de function calling y structured outputs |
+| Producción con rendimiento garantizado o modelo afinado | **Provisioned throughput** |
+| Pruebas y prototipos | **Pay-per-token** |
+| Millones de filas en lote | **AI Functions** (`ai_query`) |
+
+Para seguir instrucciones usa un modelo **instruct**; el **base** se usa sobre todo para fine-tuning.
+
+### Longitud de contexto del embedding
+
+| Modelo alojado | Contexto | Dimensión |
+|---|---|---|
+| BGE Large (En) | 512 tokens | 1024, normalizado |
+| GTE Large (En) | 8192 tokens | 1024, sin normalizar |
+| Qwen3-Embedding-0.6B (Public Preview) | unos 32K tokens | hasta 1024, configurable |
+
+Regla: el **modelo más chico** cuyo contexto cubra el chunk más largo **y** la consulta más larga. Lo que excede se pierde. Índice y consultas usan **el mismo modelo**; cambiarlo obliga a re-embeber el corpus. Más dimensiones significan más almacenamiento y costo.
+
+### Model cards y marketplace
+
+Lee en este orden: **licencia** (¿uso comercial?) → **tarea** → **idioma y dominio** → **usos fuera de alcance y limitaciones** → contexto y tamaño → evaluaciones. Descargas y popularidad no habilitan nada. Los modelos pueden venir de `system.ai`, Databricks Marketplace (quedan en un catálogo de solo lectura) o Hugging Face registrados en Unity Catalog.
+
+### Elegir por métricas de experimentos
+
+| Tarea | Métrica típica | Mejor |
+|---|---|---|
+| Resumen con referencias | ROUGE | más alto |
+| Traducción con referencias | BLEU | más alto |
+| Clasificación | Accuracy, F1 | más alto |
+| Recuperación | recall@k, precision@k, NDCG | más alto |
+| Fluidez de un modelo de lenguaje | Perplexity | más bajo |
+| Calidad RAG | Correctness, groundedness, relevance (jueces) | más alto |
+| Operación | Latencia p95, tokens, costo | más bajo |
+
+<Tip title="Cómo leer una tabla de runs">
+Tacha primero los modelos que incumplen un umbral (latencia, groundedness, licencia). Recién entonces compara la métrica que quieres maximizar.
+</Tip>
+
+## 5. Chunking según modelo y evaluación
+
+| Lo que ves al evaluar | Causa probable | Qué probar |
+|---|---|---|
+| Recall bajo en datos al final del chunk | El embedding trunca | Chunks más chicos o modelo con más contexto |
+| Recall alto, precision baja, temas mezclados | Chunks demasiado grandes | Cortar por encabezados o secciones |
+| Respuestas sin contexto, frases cortadas | Chunks muy chicos o mal cortados | Más tamaño u overlap, parent-child |
+| Recupera bien pero en mal orden | Ranking | **Reranking** |
+| Fallan códigos o nombres exactos | Solo similitud | Búsqueda **híbrida** |
+
+Cambia una cosa, reconstruye el índice y **vuelve a medir con el mismo eval set**. No hay un tamaño universal.
+
+## 6. Calidad y seguridad a ojo y con jueces
+
+| Síntoma al leer la respuesta | Problema | Juez de MLflow | ¿Ground truth? |
+|---|---|---|---|
+| Afirma algo que el contexto no dice | Alucinación | `RetrievalGroundedness` | No |
+| No contesta lo que se preguntó | Irrelevante | `RelevanceToQuery` | No |
+| El contexto recuperado es de otro tema | Mala recuperación | `RetrievalRelevance` | No |
+| Al contexto le faltan datos necesarios | Contexto insuficiente | `RetrievalSufficiency` | **Sí** |
+| La respuesta es fiel a un dato errado o incompleta | Incorrecta | `Correctness` | **Sí** |
+| Dañina, tóxica u ofensiva | Seguridad | `Safety` | No |
+| Rompe una regla de tono o formato | Política | `Guidelines` | No |
+
+Exponer datos personales de otra persona también es un problema de seguridad. Para la revisión humana, los expertos usan la **Review App** sobre trazas; los juicios quedan como feedback o expectations.
+
+## 7. MLflow y Agent Framework
+
+1. **Escribir** el agente en cualquier framework y envolverlo en **`ResponsesAgent`** (streaming, multiagente, esquema estándar).
+2. **Trazar**: `mlflow.langchain.autolog()` cubre LangChain y LangGraph. Cada paso es un span.
+3. **Empaquetar** con **Models from Code**: el archivo declara `mlflow.models.set_model(AGENT)` y se loguea con `mlflow.pyfunc.log_model`.
+4. **Registrar** en Unity Catalog (`catalog.schema.model`).
+5. **Evaluar** con `mlflow.genai.evaluate()` y comparar versiones.
+6. **Desplegar**. Para agentes nuevos la documentación recomienda hoy **Agent Bricks CLI** (Beta), sobre Databricks Apps; Model Serving sigue apareciendo en material del examen.
+
+<Trap>
+Decorar cada nodo de LangGraph con `@mlflow.trace` crea una traza por nodo, no una del grafo completo. Usa el autolog de LangChain.
+</Trap>
+
+## 8. Evaluación vs monitoreo
+
+| | Evaluación (desarrollo) | Monitoreo (producción) |
+|---|---|---|
+| Datos | Dataset curado o trazas elegidas | Muestra del tráfico real |
+| Ground truth | Puede haber (`expectations`) | Normalmente no |
+| Cuándo corre | Cuando tú la lanzas, por versión | Automático, por defecto cada 15 min |
+| Para qué | Comparar versiones, frenar regresiones | Detectar degradación y casos nuevos |
+| Cómo | `mlflow.genai.evaluate()` | `register()` + `start()` del scorer |
+
+<p class="code-label">Python</p>
+
+```python
+import mlflow
+from mlflow.genai.scorers import Correctness, Safety, ScorerSamplingConfig
+
+# Offline
+mlflow.genai.evaluate(data=eval_data, predict_fn=predict_fn, scorers=[Correctness(), Safety()])
+
+# Producción
+judge = Safety().register(name="safety")
+judge = judge.start(sampling_config=ScorerSamplingConfig(sample_rate=1.0))
+```
+
+Los mismos scorers sirven en ambas fases, incluidos los de código. El monitoreo está en Beta y admite hasta 20 scorers por experimento. Los casos malos de producción vuelven al dataset de evaluación.
+
+## 9. Genie en sistemas multiagente
+
+| Opción | Cuándo |
+|---|---|
+| **`GenieAgent` / AI Bridge** | Tu código llama un Genie Agent curado como herramienta |
+| **Genie Agent MCP** (`/api/2.0/mcp/genie/{id}`, Public Preview) | Conectar un Genie Agent por MCP |
+| **Genie One MCP** | Preguntas de negocio en todo el workspace |
+| **Función SQL de Unity Catalog** | La consulta se conoce de antemano y el agente pasa parámetros |
+| **Supervisor Agent** (legacy) | Orquestación sin código, el «Multiagent Supervisor» de la guía |
+
+### Conversation API
+
+1. `POST /api/2.0/genie/spaces/{space_id}/start-conversation`
+2. Consultar el mensaje (polling con backoff) hasta `COMPLETED`, `FAILED` o `CANCELLED`.
+3. Leer el resultado SQL desde el attachment (`.../attachments/{attachment_id}/query-result`).
+4. Repreguntas: `POST .../conversations/{conversation_id}/messages`.
+
+- Es **asíncrona**. Una conversación por sesión: no la compartas entre sesiones.
+- Hace falta al menos **CAN VIEW** sobre el agente y **SELECT** sobre los datos; Genie respeta Unity Catalog.
+- Con `GenieAgent` y con el MCP cada llamada abre una conversación nueva, salvo que pases el `conversation_id`.
+- El orquestador enruta por la **descripción** de cada subagente. Si enruta mal, mejora esa descripción.
+
+<HandsOn id="genai-m3" note="Tareas cortas en Databricks Free Edition. Márcalas cuando las hagas.">
+- Llama un modelo de chat desde un notebook y ajusta el prompt desde un baseline hasta obtener un formato exacto. Repite con `response_format`.
+- Crea una función SQL en Unity Catalog con `COMMENT`, cárgala con `UCFunctionToolkit` y úsala en un agente de LangGraph.
+- Activa `mlflow.langchain.autolog()` y lee la traza: qué herramienta eligió y con qué argumentos.
+- Arma un eval set de 10 preguntas y corre `mlflow.genai.evaluate()` con `RelevanceToQuery`, `Safety` y `Correctness`.
+- Corta un mismo documento de dos formas (tamaño fijo y por encabezados) y compara qué recupera cada una.
+- Crea un Genie Agent sobre dos tablas y hazle una pregunta y una repregunta desde la UI; si puedes, repítelo por API.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Usa |
+|---|---|
+| Que el agente busque en documentos | `VectorSearchRetrieverTool` |
+| Reusar lógica gobernada como herramienta | `UCFunctionToolkit` |
+| Preguntas sobre tablas | Genie Agent |
+| Campos fijos en la salida | `response_format` con `json_schema` |
+| Bloquear prompt injection | `system.ai.block_jailbreak` |
+| Ocultar tarjetas y seguir respondiendo | `detect_sensitive_data` con Mask |
+| Impedir una acción peligrosa | Validación en la herramienta y aprobación humana |
+| Chunks de 3.000 tokens enteros | Embedding con contexto mayor (no BGE) |
+| Envolver un agente existente | `ResponsesAgent` |
+| Ver la secuencia de herramientas | MLflow Tracing |
+| Calidad antes de publicar | `mlflow.genai.evaluate()` |
+| Calidad en producción | Scorers registrados con sampling |

@@ -1,0 +1,187 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m1-design
+title: Design Applications
+minutes: 18
+updated: 2026-12-22
+---
+
+<Key>
+- **Problem first, model second.** Turn the business goal into **inputs**, **outputs** and constraints before picking components.
+- **Output format:** for JSON, use `response_format` with `json_schema`. For custom formats, describe the format and show examples (**few-shot**).
+- **Model task:** fields = extraction; label = classification; shorter text = summarization; similar by meaning = embeddings.
+- **RAG chain:** query understanding → retriever → prompt template → LLM → post-processing (parser, guardrails).
+- **Tools:** the model picks them by **name, description and parameters**. Read-only tools first, actions last.
+- **Agent Bricks on the exam:** Knowledge Assistant (Q&A over documents), Information Extraction (documents to fields), Multiagent Supervisor (coordinates agents). Knowledge Assistant and Supervisor Agent are now listed as **legacy** in the docs.
+</Key>
+
+## 1. Prompts with a specific format
+
+A prompt that produces stable output usually has these parts:
+
+| Part | What it does |
+|---|---|
+| **Role and instruction** | What the model must do and for whom |
+| **Context** | Documents or data, separated with clear delimiters |
+| **Output format** | Fields, order, allowed values and what to leave out |
+| **Examples (few-shot)** | Pairs of input and ideal output, especially for hard cases |
+| **What to do when unsure** | A fixed reply, to avoid made-up answers |
+
+- **Zero-shot:** instructions only. **Few-shot:** instructions plus examples. **Chain-of-thought:** asks for step-by-step reasoning; it helps with complex reasoning but adds text that gets in the way of strict output.
+- Prompts **do not transfer cleanly across models**: evaluate again after switching.
+- `temperature` controls variability and `max_tokens` controls length. Neither guarantees a format.
+
+### Structured outputs
+
+In Foundation Model APIs, `response_format` sets the shape of the reply:
+
+| Type | What it guarantees |
+|---|---|
+| `json_schema` | A JSON object that follows your schema (keys, types, `enum`) |
+| `json_object` | A JSON object with **no** schema: keys can vary |
+| `text` | Free text |
+
+<p class="code-label">Python</p>
+
+```python
+response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ticket",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string", "enum": ["billing", "shipping", "technical"]},
+                "urgency": {"type": "integer"},
+            },
+        },
+    },
+}
+```
+
+- The schema supports a subset of JSON Schema: no `pattern`, `anyOf`, `oneOf`, `allOf` or `$ref`, and at most 64 keys.
+- Not every model supports `response_format` the same way (Claude models, for example, only accept `json_schema`, without streaming). Check the docs for your model.
+
+## 2. Choosing the model task
+
+| If the business asks to… | Task | On Databricks |
+|---|---|---|
+| Send each email to one of N queues | **Classification** | `ai_classify` |
+| Pull names, dates or amounts from text | **Extraction (NER)** | `ai_extract` |
+| Condense a long text | **Summarization** | `ai_summarize` |
+| Change the language | **Translation** | `ai_translate` |
+| Know if a review is positive | **Sentiment** | `ai_analyze_sentiment` |
+| Find similar cases or documents | **Embeddings** | Embedding model + AI Search |
+| Write an answer from your own documents | **Question answering / generation (RAG)** | LLM + AI Search |
+| Ask questions about tables in natural language | **Text-to-SQL** | Genie Agents (formerly Genie Spaces) |
+
+For a custom prompt and model inside SQL there is `ai_query`.
+
+## 3. Chain components
+
+| Component | Input → output |
+|---|---|
+| **Query understanding** (rewriting, filter extraction) | question + history → standalone query |
+| **Retriever** | query → relevant chunks |
+| **Reranker** (optional) | chunks → reordered chunks |
+| **Prompt template** | question + context → prompt |
+| **Chat model / LLM** | prompt → text |
+| **Output parser / post-processing** | text → object, validation, guardrails |
+
+<p class="code-label">Python</p>
+
+```python
+chain = (
+    {"context": retriever, "question": RunnablePassthrough()}
+    | prompt
+    | llm
+    | StrOutputParser()
+)
+```
+
+<Trap>
+If retrieval fails only on **follow-up questions** ("and the bigger one?"), the problem sits before the retriever: the query is not being rewritten with the history. A reranker or a parser will not fix it.
+</Trap>
+
+## 4. From business goal to inputs and outputs
+
+Questions to answer before designing:
+
+1. Which **decision or action** does the business want?
+2. What does the system receive at request time? (question, customer ID, file)
+3. What must it return, and in which format? (text, label, record, action)
+4. Where does the knowledge live? (documents, tables, APIs)
+5. How is success measured, and what are the latency, cost and permission limits?
+
+| Hidden requirement | Becomes |
+|---|---|
+| "It depends on the account type" | The account type is an **input** |
+| "Audit must be able to verify it" | The **output** cites the source |
+| "Another system will consume it" | Structured output with a schema |
+| "Each user sees only their own data" | Identity and permissions are part of retrieval design |
+
+## 5. Tools and multi-stage reasoning
+
+| Tool | Typical use |
+|---|---|
+| **Unity Catalog function** | Predefined logic: look up an order, compute, record |
+| **AI Search retriever** (`VectorSearchRetrieverTool`) | Search documents |
+| **Genie Agent** | Questions about tables |
+| **MCP server** (managed, external or custom) | Services and APIs through a standard protocol |
+
+- **Define:** a descriptive name, a comment or docstring that says when to use it, and clear parameters.
+- **Order:** gather data → check the rules → run the action → report.
+- **Permissions:** least privilege on every tool.
+
+| Pattern | Who decides the steps | When to use it |
+|---|---|---|
+| **Deterministic chain** | The code | Fixed, auditable flow with a mandatory order |
+| **Tool-calling agent** | The LLM | Steps depend on the question |
+| **Multi-agent** | A supervisor delegates to agents | Different domains, each with its own tools |
+
+Start with the simplest design that works, and cap the number of agent iterations.
+
+## 6. Agent Bricks: when to use each one
+
+| Name on the exam | Use it for | Current status |
+|---|---|---|
+| **Knowledge Assistant** | Q&A chatbot over documents, with citations and expert feedback, no code | Legacy. Replacement: **Genie Agents** |
+| **Multiagent Supervisor** (now Supervisor Agent) | Coordinate Genie Agents, agent endpoints, UC functions and MCP | Legacy. Replacement: **Genie Agents** (no code) or **Agent Bricks CLI** (code) |
+| **Information Extraction** | Turn documents or text into fields from a schema, at scale | Current in its new version (on `ai_extract`) |
+
+- **Knowledge Assistant:** sources are a volume, a table or an AI Search index (up to 10). Files: txt, pdf, md, ppt/pptx, doc/docx; files over 100 MB or 500 pages are skipped. Click **Sync** after adding files.
+- **Supervisor:** up to 50 agents and tools; each end user needs access to every subagent.
+- **Information Extraction:** define the schema, evaluate against ground truth and run it in SQL or a Lakeflow pipeline.
+- **Agent Bricks** is now also the name of the whole platform for building agents in code (formerly Mosaic AI Agent Framework).
+
+<Trap>
+The exam (March 2026 guide) still says **Knowledge Assistant** and **Multiagent Supervisor**. Do not discard an option just because it is legacy today.
+</Trap>
+
+<Tip title="How to read a design scenario">
+Underline three things: the expected **output**, the **constraint** (no code, strict format, verifiable, low latency) and **where the data lives**. That removes almost every distractor.
+</Tip>
+
+<HandsOn id="genai-m1" note="Tasks under 30 min in Databricks Free Edition. Some features depend on region and account type.">
+- In the Playground or a notebook, run the same classification with a plain prompt, with few-shot and with `json_schema`. Compare how stable the format is.
+- Run `ai_classify`, `ai_extract` and `ai_summarize` on five texts of your own.
+- Create a Unity Catalog function with a vague name, use it as a tool, then improve the name and comment. Check in the trace when it gets called.
+- For a real use case, write your table of inputs, outputs, sources and constraints.
+- If you have access to Agent Bricks, try **Information Extraction** on a few PDFs.
+</HandsOn>
+
+## Cheat sheet
+
+| If you need… | Use |
+|---|---|
+| JSON with fixed keys and types | `response_format` = `json_schema` |
+| A custom non-JSON format | Specification + few-shot |
+| Fields from text | Extraction (`ai_extract`) |
+| Similarity by meaning | Embeddings + AI Search |
+| Follow-ups that retrieve badly | Query rewriting |
+| A mandatory order | Deterministic chain |
+| Steps that depend on the question | Tool-calling agent |
+| Q&A over documents, no code | Knowledge Assistant (now Genie Agents) |
+| Several agents behind one entry point | Multiagent Supervisor (now Supervisor Agent, legacy) |
+| Thousands of documents into a table | Information Extraction |

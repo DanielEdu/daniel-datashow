@@ -36,3 +36,30 @@ Versión 1.0 · 2026-12-11
 - dev.to (2026): https://dev.to/sajeevsebastian/databricks-data-engineer-associate-exam-2026-format-domains-and-study-plan-20ii
 
 No se encontraron reseñas de primera mano posteriores al cambio del 4-may-2026.
+
+## Databricks Certified Generative AI Engineer Associate
+
+Consultado el 22-dic-2026.
+
+### Documentos oficiales (fuente de verdad)
+
+- Página de la certificación: https://www.databricks.com/learn/certification/genai-engineer-associate
+- Exam Guide (publicada el 18-mar-2026, aunque el archivo dice "august-2026"): https://www.databricks.com/sites/default/files/2026-10/databricks-certified-gen-ai-associate-exam-guide-august-2026.pdf
+- AI Prep Guide: https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf
+- Términos del examen: https://www.databricks.com/learn/certification/terms-and-conditions
+
+### Assets
+
+| Archivo | Uso | Origen |
+|---|---|---|
+| `src/assets/certificaciones/databricks-generative-ai-engineer-associate.png` | Badge, PNG 570×792 | https://www.databricks.com/sites/default/files/2025-10/associate-badge-gen-ai.png |
+
+### Señales de terceros (hipótesis)
+
+- Relato de un candidato (may-2026): https://community.databricks.com/t5/community-articles/how-i-passed-the-databricks-genai-engineer-associate-a-no-fluff/td-p/157910
+- https://learn.inkwelltools.com/exam-guides/databricks-genai
+- https://www.whizlabs.com/blog/databricks-generative-ai-engineer-associate-exam-guide/
+
+### Regla sobre simuladores
+
+No se publican ni se reutilizan preguntas de simuladores que repitan contenido del examen real (dumps): los términos del examen lo prohíben. Todas las preguntas del sitio son originales, escritas desde la guía y la documentación.

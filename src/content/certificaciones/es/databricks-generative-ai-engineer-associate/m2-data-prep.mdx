@@ -1,0 +1,198 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m2-data-prep
+title: Data Preparation
+minutes: 20
+updated: 2026-12-22
+---
+
+<Key>
+- **Pipeline:** ingesta → parsing → limpieza, deduplicación y filtrado → chunking → embeddings → índice.
+- **El chunk no puede superar la ventana del modelo de embeddings:** lo que sobra se trunca.
+- **Menos registros:** chunks más grandes o menos overlap.
+- **El paquete se elige por formato:** HTML → BeautifulSoup, imagen → OCR, Word → `python-docx`, PDF digital → `pypdf`. Administrado y con layout: `ai_parse_document`.
+- **Escritura:** ID único por chunk → tabla Delta en Unity Catalog → Change Data Feed → índice **Delta Sync** de AI Search.
+- **Recuperó el documento pero muy abajo:** reranking. **No lo recuperó:** mejora chunking, filtros o búsqueda híbrida.
+- **AI Search** es el nombre actual de **Vector Search** (el examen usa el nombre anterior).
+</Key>
+
+## 1. Documentos fuente
+
+Elige el corpus según las preguntas que la aplicación debe responder.
+
+- Incluye fuentes **autoritativas, vigentes y aprobadas**: manuales actuales, políticas en vigor, FAQ, tickets resueltos y validados.
+- Excluye borradores, versiones obsoletas, contenido de marketing sin relación y datos que los usuarios no deben ver.
+- Involucra a expertos del dominio: saben qué se va a preguntar y qué fuente manda.
+- Cualquier fuente que entra al índice es una posible vía de **data poisoning**: filtra y controla el origen.
+
+Si la respuesta es un dato por transacción (estado de un pedido), no va en el índice: se consulta como **dato estructurado**.
+
+## 2. Extracción del contenido
+
+| Formato de origen | Herramienta en Python |
+|---|---|
+| PDF con texto digital | `pypdf` (o `pdfplumber` para tablas simples) |
+| Imágenes y escaneos | `pytesseract` (OCR con Tesseract) |
+| HTML | `BeautifulSoup`, `lxml` |
+| Word / PowerPoint | `python-docx` / `python-pptx` |
+| Varios formatos con una sola librería | `unstructured` |
+
+### ai_parse_document
+
+Función administrada que extrae texto, tablas, figuras y layout.
+
+- Formatos: PDF, JPG, PNG, TIFF, DOC/DOCX, PPT/PPTX. **No HTML.**
+- Recibe contenido binario y devuelve un `VARIANT` con elementos tipados (`text`, `table`, `title`, `section_header`, `page_header`, `page_footer`, `page_number`, entre otros).
+- Requiere Databricks Runtime 17.3 o superior.
+- Sin `pageRange`, falla con documentos de más de 500 páginas.
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT path, ai_parse_document(content) AS parsed
+FROM READ_FILES('/Volumes/main/rag/docs/', format => 'binaryFile');
+```
+
+## 3. Limpiar y filtrar
+
+| Problema en las respuestas | Acción en el pipeline |
+|---|---|
+| Encabezados, pies y números de página repetidos | Quitar esos tipos de elemento antes de dividir |
+| Menús y scripts de páginas web | Extraer solo el cuerpo del artículo |
+| Copias casi idénticas | Deduplicar (por metadata o **MinHash**) y conservar la versión vigente |
+| Documentos irrelevantes, viejos o tóxicos | Filtrar por metadata o con un clasificador |
+| Información personal | Detectar y enmascarar o excluir PII |
+
+Revisa a mano una muestra del parsing: una tabla mal leída arruina el retrieval.
+
+<Trap>
+Subir `top-k`, el overlap o la ventana del LLM **no elimina ruido**. El ruido se quita en la preparación de datos.
+</Trap>
+
+## 4. Chunking
+
+| Estrategia | Cómo divide | Cuándo |
+|---|---|---|
+| **Tamaño fijo** | Cada N caracteres o tokens | Prototipos; suele cortar ideas |
+| **Recursivo** | Por párrafos, luego oraciones | Texto corrido |
+| **Por formato** | Encabezados Markdown o HTML | Documentos estructurados |
+| **Semántico** | Cortes donde cambia el tema (con embeddings) | Texto sin estructura clara |
+| **Parent-child** | Busca chunks pequeños y devuelve el padre | Se necesita precisión y contexto |
+
+- **Chunk pequeño:** localiza mejor, pierde contexto. **Grande:** más contexto, menos precisión.
+- **Overlap:** conserva ideas en los cortes, pero crea más registros.
+- **Presupuesto de contexto:** (ventana − instrucciones − pregunta − salida) ÷ número de chunks.
+- Tamaños típicos para probar: 256, 512 y 1024 tokens. Decide con evaluación.
+
+### Ventana del modelo de embeddings
+
+| Modelo en Foundation Model APIs | Ventana | Dimensión |
+|---|---|---|
+| `databricks-bge-large-en` | 512 tokens | 1024 (normalizado) |
+| `databricks-gte-large-en` | 8192 tokens | 1024 (sin normalizar) |
+| `databricks-qwen3-embedding-0-6b` (Public Preview) | unos 32K tokens | configurable, hasta 1024 |
+
+Usa **el mismo modelo** para indexar y para consultar.
+
+### Chunks que se entienden solos
+
+Antepón título, sección y resumen del documento, y guarda metadata (producto, año, empresa) como columnas para filtrar. `ai_prep_search` (Beta, DBR 18.2+) recibe la salida de `ai_parse_document` o texto y genera `chunk_id`, `chunk_to_retrieve` y `chunk_to_embed` (con contexto del documento).
+
+## 5. Escribir los chunks en Delta
+
+1. Leer los archivos desde un volumen (`binaryFile`).
+2. Parsear y limpiar.
+3. Dividir y asignar un **ID único** por chunk.
+4. Escribir en una tabla Delta de Unity Catalog (`catalog.schema.table`).
+5. Activar **Change Data Feed** (las tablas con row tracking lo tienen de forma automática).
+6. Crear el endpoint y el índice **Delta Sync** y sincronizar.
+
+<p class="code-label">Python</p>
+
+```python
+chunks_df.write.mode("overwrite").saveAsTable("main.rag.chunks")
+spark.sql("""
+  ALTER TABLE main.rag.chunks
+  SET TBLPROPERTIES (delta.enableChangeDataFeed = true)
+""")
+
+from databricks.ai_search.client import AISearchClient
+
+AISearchClient().create_delta_sync_index(
+    endpoint_name="rag_endpoint",
+    source_table_name="main.rag.chunks",
+    index_name="main.rag.chunks_index",
+    pipeline_type="TRIGGERED",
+    primary_key="chunk_id",
+    embedding_source_column="chunk_text",
+    embedding_model_endpoint_name="databricks-gte-large-en",
+)
+```
+
+| Índice | Quién lo mantiene |
+|---|---|
+| **Delta Sync** | Se sincroniza desde la tabla (triggered o continuous) |
+| **Direct Vector Access** | Tu aplicación hace upsert y delete con SDK o REST |
+
+Para cargas frecuentes evita reescribir toda la tabla: actualiza solo lo que cambió (`MERGE`).
+
+## 6. Evaluar el retrieval
+
+| Métrica | Responde a |
+|---|---|
+| **Recall@k** | ¿Cuánto de lo relevante apareció en el top k? |
+| **Precision@k** | ¿Cuánto del top k es relevante? |
+| **MRR** | ¿Qué tan arriba está el primer resultado bueno? |
+| **NDCG / DCG** | ¿El orden es bueno, con relevancia graduada? |
+
+| Juez de MLflow | Evalúa | ¿Necesita ground truth? |
+|---|---|---|
+| `RetrievalRelevance` | ¿Lo recuperado es relevante para la pregunta? | No |
+| `RetrievalSufficiency` | ¿El contexto alcanza para la respuesta esperada? | **Sí** |
+| `RetrievalGroundedness` | ¿La respuesta se apoya en el contexto? | No |
+
+- AI Search trae una **evaluación de calidad de retrieval** (Beta): genera consultas, compara ANN, híbrida y full-text, con y sin reranker, y puntúa con un juez LLM.
+- Para crear un set de evaluación desde tus documentos: `generate_evals_df` de `databricks-agents`.
+- Cambia **una variable a la vez** (tamaño de chunk, modelo, reranker) y usa el mismo set.
+
+## 7. Reranking
+
+1. El primer paso recupera candidatos rápido (ANN o híbrida).
+2. El **reranker** (cross-encoder) puntúa cada candidato junto con la consulta y los reordena.
+3. Solo los mejores llegan al LLM.
+
+- Mejora la precisión del orden y agrega latencia (normalmente menos de 1 s).
+- Muy útil en RAG; poco adecuado para buscadores de muy baja latencia o QPS alto.
+- En AI Search se activa en la consulta y puedes indicar `columns_to_rerank`.
+- No encuentra lo que el primer paso no trajo.
+
+<Trap>
+**Reranking** reordena; **búsqueda híbrida** mejora qué se recupera cuando hay códigos o términos exactos. Son complementarios.
+</Trap>
+
+<Tip title="Orden para mejorar la calidad">
+Primero un set de evaluación. Después: búsqueda híbrida, filtros de metadata, reranking y, al final, chunking y parsing más finos o ajuste del modelo de embeddings.
+</Tip>
+
+<HandsOn id="genai-m2" note="Tareas de menos de 30 min cada una en Databricks Free Edition. La disponibilidad de funciones de AI depende de la región.">
+- Sube tres documentos a un volumen y ejecuta `ai_parse_document`. Lista los tipos de elemento que aparecen.
+- Elimina encabezados y pies, y divide el texto con dos estrategias distintas. Compara los chunks.
+- Escribe los chunks en una tabla Delta con `chunk_id`, activa Change Data Feed y crea un índice de AI Search.
+- Haz la misma consulta con y sin reranker, y en modo híbrido. Anota qué cambia en el orden.
+- Arma diez preguntas con el chunk correcto y calcula recall@5 para cada estrategia.
+</HandsOn>
+
+## Cheat sheet
+
+| Si necesitas… | Usa |
+|---|---|
+| Texto de imágenes o escaneos | OCR (`pytesseract`) o `ai_parse_document` |
+| Cuerpo de una página HTML | `BeautifulSoup` |
+| Menos vectores | Chunks más grandes, menos overlap |
+| Precisión y contexto a la vez | Parent-child |
+| Saber de qué documento es cada chunk | Contexto en el chunk + columnas de metadata |
+| Sincronizar el índice con una tabla | Delta Sync + Change Data Feed |
+| No perder nada relevante | Recall@k |
+| Contexto suficiente para la respuesta | `RetrievalSufficiency` |
+| Subir el mejor resultado al top | Reranking |
+| Coincidencia exacta de códigos | Búsqueda híbrida |

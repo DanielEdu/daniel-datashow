@@ -1,0 +1,190 @@
+---
+cert: databricks-generative-ai-engineer-associate
+module: m6-evaluation
+title: Evaluación y monitoreo
+minutes: 20
+updated: 2026-12-22
+---
+
+<Key>
+- **Elige modelo así:** primero filtra por los requisitos (calidad, latencia, contexto) y luego toma el **más pequeño o barato** que cumpla.
+- **Ground truth:** lo necesitan **Correctness**, **RetrievalSufficiency** y **ToolCallCorrectness**. Groundedness, relevancia y seguridad no.
+- **Desarrollo:** `mlflow.genai.evaluate()` sobre un dataset. **Producción:** `register()` + `start()` de scorers sobre una muestra de trazas.
+- **Inference tables** guardan qué se dijo. **Usage tables**, quién consumió cuánto. **Rate limits** y **budgets**, cuánto se permite.
+- **Code-based scorer** (`@scorer`) para reglas exactas; **juez LLM** para criterios subjetivos.
+- **Feedback de expertos:** se recoge sobre trazas y sirve para construir datasets y **alinear jueces**.
+</Key>
+
+## 1. Nombres y estados
+
+| En la guía o en material anterior | Nombre actual | Estado |
+|---|---|---|
+| Agent Monitoring | **Production monitoring** de MLflow 3 | **Beta** |
+| AI Gateway | **Unity Gateway** | GA; varias funciones en Beta |
+| AI Gateway sobre endpoints de serving | **AI Gateway (legacy)** | Legacy, sigue funcionando |
+| Labeling sessions | **Reviews** | Labeling sessions son legacy |
+| Agent Framework | **Agent Bricks** | Model Serving con `agents.deploy()` sigue; para agentes nuevos se recomienda Agent Runtime |
+
+## 2. Elegir un LLM con métricas
+
+| Métrica | Mide |
+|---|---|
+| **ROUGE** | Resumen (cobertura frente a referencias) |
+| **BLEU** | Traducción |
+| **Perplexity** | Qué tan bien predice texto el modelo de lenguaje |
+| **Juez LLM** (correctness, relevance…) | Calidad de la respuesta |
+| **Latencia, TTFT, tokens/s** | Experiencia del usuario |
+| **Costo por tokens** | Viabilidad |
+
+Regla del examen: **los requisitos duros eliminan candidatos**; entre los que quedan, gana el de menor costo o latencia según lo que pida el escenario. Compara versiones con **el mismo dataset y los mismos scorers**.
+
+## 3. Evaluar con MLflow: trazas y scorers
+
+**MLflow Tracing** registra cada paso (retrieval, LLM, tools) con entradas, salidas, latencia y tokens. Con la traza sabes **dónde** falló.
+
+| Juez integrado | Pregunta que responde | ¿Ground truth? |
+|---|---|---|
+| `RelevanceToQuery` | ¿Responde lo que se preguntó? | No |
+| `RetrievalRelevance` | ¿Lo recuperado es relevante? | No |
+| `RetrievalGroundedness` | ¿La respuesta se apoya en el contexto? | No |
+| `Safety` | ¿Hay contenido dañino? | No |
+| `Guidelines` | ¿Cumple mis reglas en lenguaje natural? | No |
+| `ToolCallEfficiency` | ¿Sobraron llamadas a tools? | No |
+| `ExpectationsGuidelines` | ¿Cumple reglas por fila? | No, pero requiere guidelines en `expectations` |
+| `Correctness` | ¿Coincide con lo esperado? | **Sí** |
+| `RetrievalSufficiency` | ¿El contexto alcanzaba para responder bien? | **Sí** |
+| `ToolCallCorrectness` | ¿Llamó la tool correcta con los argumentos correctos? | **Sí** |
+
+**Diagnóstico RAG:** sufficiency baja = problema de **retrieval**. Sufficiency buena y groundedness baja = problema de **generación**.
+
+### Custom scorers
+
+<p class="code-label">Python</p>
+
+```python
+import mlflow
+from mlflow.genai.scorers import scorer, Correctness, RetrievalGroundedness
+
+@scorer
+def has_ticket_id(outputs):
+    import re
+    return bool(re.search(r"INC-\d{6}", str(outputs)))
+
+mlflow.genai.evaluate(
+    data=eval_dataset,
+    predict_fn=my_agent,
+    scorers=[Correctness(), RetrievalGroundedness(), has_ticket_id],
+)
+```
+
+- Firma: `inputs`, `outputs`, `expectations`, `trace` (usa solo los que necesites).
+- Devuelve un booleano, número, texto o un objeto `Feedback` con justificación.
+- Para criterios subjetivos propios: **`make_judge()`** o `Guidelines`.
+- En **producción** solo funcionan jueces integrados y funciones `@scorer` registradas desde un notebook; las subclases de `Scorer` no.
+
+## 4. Monitorear en producción
+
+<p class="code-label">Python</p>
+
+```python
+from mlflow.genai.scorers import Safety, ScorerSamplingConfig
+
+safety = Safety().register(name="safety")
+safety = safety.start(sampling_config=ScorerSamplingConfig(sample_rate=1.0))
+```
+
+- **100 %** de muestreo para seguridad; **5–20 %** para jueces caros.
+- El job corre por defecto cada **15 minutos** y puede usar un SQL warehouse (trazas en Unity Catalog).
+- En producción **no hay `expectations`**, así que no uses `Correctness` sobre tráfico vivo.
+
+| Escenario | Métricas clave |
+|---|---|
+| Chat en streaming | **Time to first token**, tokens/s, errores y 429 |
+| Batch nocturno | Throughput, costo por registro, fallas |
+| RAG | Groundedness, relevancia del retrieval, latencia por paso |
+| Agente con tools | Éxito de tool calls, número de pasos, tokens por solicitud |
+| Cara al público | Safety, tasa de bloqueos de guardrails |
+
+## 5. Inference tables, usage tables y rate limiting
+
+| | **Unity Gateway (model services)** | **AI Gateway (legacy, endpoints de serving)** |
+|---|---|---|
+| Payloads | **Inference tables**, hasta 10 MiB | **Inference tables**, hasta 1 MiB |
+| Consumo | `system.ai_gateway.usage` y `system.ai_gateway.cost` | `system.serving.endpoint_usage` y `served_entities` |
+| Límites | QPM / TPM por servicio, usuario o grupo | QPM / TPM por endpoint, usuario o grupo |
+| Exceso | HTTP **429** | HTTP **429** |
+
+- Las filas de inference tables pueden tardar **hasta una hora**. No cambies su schema ni su nombre.
+- Las usage tables **no guardan el texto** de la conversación.
+- **Agentes desplegados con `agents.deploy()`:** quedan con AI Gateway inference tables y trazas MLflow en tiempo real. Las tablas derivadas `request_logs` y `assessment_logs` están **deprecadas**.
+- Según la tabla de soporte del gateway legacy, un **endpoint de agente** admite inference tables, pero **no** rate limiting, usage tracking ni guardrails. Esos controles se ponen en el **LLM que el agente llama**. La guía agrupa los tres bajo "AI Gateway", así que ten presente qué hace cada uno.
+
+<p class="code-label">SQL</p>
+
+```sql
+-- Solicitudes con error o lentas (inference table del gateway legacy)
+SELECT request, response, status_code, execution_duration_ms
+FROM main.rag.agent_payload_table   -- cambia por tu tabla
+WHERE status_code <> 200 OR execution_duration_ms > 5000;
+
+-- Tokens por usuario (Unity Gateway)
+SELECT requester, SUM(total_tokens) AS tokens
+FROM system.ai_gateway.usage
+WHERE event_time > current_timestamp() - INTERVAL 7 DAYS
+GROUP BY requester ORDER BY tokens DESC;
+```
+
+<Trap>
+"Qué preguntó la gente y qué respondió la app" es **inference table** (o trazas). "Cuántos tokens gastó cada equipo" es **usage table**. "Que nadie pase de X tokens por minuto" es **rate limit**.
+</Trap>
+
+## 6. Controlar costos
+
+| Palanca | Cuándo |
+|---|---|
+| **Modelo más pequeño** que cumpla la calidad | Siempre primero |
+| Recortar prompt, chunks recuperados y salida máxima | Muchos tokens por solicitud |
+| **Rate limits** (QPM/TPM) | Frenar picos y abusos |
+| **Budgets** de Unity Gateway | Tope en dinero con alerta y bloqueo (**aproximado**) |
+| **`ai_query`** en batch | Cargas sin usuario esperando |
+| Pay-per-token vs **provisioned throughput** | Uso variable vs alto y sostenido |
+| **Scale to zero** | Desarrollo; en producción agrega arranque en frío |
+| Menor muestreo de jueces | El monitoreo también cuesta |
+| Tags de servicio o request | Atribuir gasto por equipo |
+
+## 7. Feedback de expertos (SME)
+
+1. Los expertos revisan trazas en **Reviews** (Review App).
+2. Registran **feedback** (juicio sobre la respuesta) o **expectations** (la respuesta correcta).
+3. Las expectations pasan al **evaluation dataset**; las fallas reales se vuelven casos de prueba.
+4. Con el feedback con **el mismo nombre que el juez**, `judge.align(trazas)` lo ajusta (optimizador por defecto: MemAlign). Valida con trazas que **no** usaste para alinear.
+5. Corrige el agente, vuelve a evaluar con el mismo dataset y compara.
+
+Si los expertos no coinciden entre sí, primero define una **rúbrica** clara y calíbralos.
+
+<Tip title="Ciclo completo">
+Traza → encuentra la falla → feedback → dataset → scorer → arregla → evalúa → despliega → monitorea → vuelve a empezar.
+</Tip>
+
+<HandsOn id="genai-m6" note="Tareas cortas en Databricks Free Edition. Las funciones en Beta pueden no estar disponibles.">
+- Activa `mlflow.langchain.autolog()` o `mlflow.openai.autolog()` en un agente pequeño y abre una traza.
+- Crea un dataset de 5 preguntas con `expected_facts` y corre `mlflow.genai.evaluate()` con `Correctness` y `RelevanceToQuery`.
+- Escribe un `@scorer` determinista (largo máximo o formato) y compáralo con un juez `Guidelines`.
+- Cambia el modelo o el prompt, vuelve a evaluar y compara los dos runs.
+- Registra y arranca el scorer `Safety` en el experimento, y luego detenlo.
+- Agrega feedback humano a tres trazas y anota en qué no coincides con el juez.
+</HandsOn>
+
+## Cheat sheet
+
+| Si te piden… | Elige |
+|---|---|
+| Comparar versiones antes de desplegar | `mlflow.genai.evaluate()` + mismo dataset |
+| Calidad sobre tráfico vivo | **Production monitoring** con muestreo |
+| Saber si falló retrieval o generación | **Tracing** + sufficiency / groundedness |
+| Regla exacta sin LLM | `@scorer` |
+| Revisar solicitudes y respuestas reales | **Inference tables** |
+| Tokens y requester | **Usage tables** |
+| Tope de velocidad | **Rate limit** |
+| Tope de dinero | **Budget** |
+| Juez que no coincide con los expertos | **Alinear** con su feedback |

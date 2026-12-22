@@ -1,0 +1,11 @@
+---
+import CertMockPage from '../../../../components/cert/CertMockPage.astro';
+import { CERTIFICACIONES } from '../../../../data/certificaciones';
+
+export function getStaticPaths() {
+	return CERTIFICACIONES.map((c) => ({ params: { cert: c.slug } }));
+}
+const { cert } = Astro.params;
+---
+
+<CertMockPage lang="en" certSlug={cert} />
