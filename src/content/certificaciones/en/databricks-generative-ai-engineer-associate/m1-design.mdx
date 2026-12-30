@@ -76,7 +76,22 @@ response_format = {
 | Write an answer from your own documents | **Question answering / generation (RAG)** | LLM + AI Search |
 | Ask questions about tables in natural language | **Text-to-SQL** | Genie Agents (formerly Genie Spaces) |
 
-For a custom prompt and model inside SQL there is `ai_query`.
+For a custom prompt and model inside SQL there is `ai_query`, for example:
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT id,
+       ai_query(
+         -- the model you pick
+         'system.ai.meta-llama-3-3-70b-instruct',
+         -- your prompt + the column
+         'Reply in one friendly sentence: ' || review
+       ) AS reply
+FROM main.retail.reviews;
+```
+
+It reads each review in the table and returns one reply per row. The details (errors, custom endpoints, batch) are in module 4.
 
 ## 3. Chain components
 

@@ -128,6 +128,7 @@ mlflow.pyfunc.log_model(name="agent", python_model="agent.py",
                         input_example=example, resources=resources)
 ```
 
+- `resources` takes the **endpoint** name (`databricks-...`), not `system.ai.*`: automatic passthrough does not support Unity Gateway model services. For an agent that uses them, Databricks recommends deploying to **Databricks Apps**.
 - Secrets: environment variables with the reference `{{secrets/scope/key}}`. Never a token in the code.
 - OBO (preview): an admin enables it, you declare scopes at logging time and create the client **inside `predict`**.
 - The endpoint uses the identity of whoever created it to reach Unity Catalog: in production, create it with a service principal.
@@ -155,7 +156,7 @@ A chain that calls Foundation Model APIs is served as a **custom model on CPU**:
 ```sql
 -- Foundation model: the request is a STRING
 SELECT id,
-       ai_query('databricks-meta-llama-3-3-70b-instruct',
+       ai_query('system.ai.meta-llama-3-3-70b-instruct',
                 'Summarize in one line: ' || review,
                 failOnError => false) AS summary
 FROM main.retail.reviews;
@@ -169,7 +170,8 @@ FROM main.support.tickets;
 ```
 
 - Schedule it with **Lakeflow Jobs**, or put it inside a pipeline or Structured Streaming.
-- `failOnError => false` keeps the good rows and returns the error for the bad ones. Current docs also name models as `system.ai.*`.
+- `failOnError => false` keeps the good rows and returns the error for the bad ones.
+- `system.ai.<model>` is the model's name in Unity Catalog (Unity Gateway). You will also see the endpoint name, `databricks-<model>`.
 - `modelParameters` sets `max_tokens` or `temperature`; `responseFormat` forces structured output.
 - Send the whole table in one query: the function parallelizes and retries by itself. It does not run on Classic SQL warehouses.
 - If a task-specific function exists (`ai_classify`, `ai_extract`, `ai_summarize`), try it first; `ai_query` is for controlling the model and prompt.

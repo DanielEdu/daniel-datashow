@@ -128,6 +128,7 @@ mlflow.pyfunc.log_model(name="agent", python_model="agent.py",
                         input_example=example, resources=resources)
 ```
 
+- En `resources` va el nombre del **endpoint** (`databricks-...`), no `system.ai.*`: el passthrough automático no admite los model services de Unity Gateway. Para un agente que los use, Databricks recomienda desplegar en **Databricks Apps**.
 - Secretos: variables de entorno con la referencia `{{secrets/scope/key}}`. Nunca un token en el código.
 - OBO (preview): un admin lo habilita, declaras los scopes al loguear y creas el cliente **dentro de `predict`**.
 - El endpoint usa la identidad de quien lo creó para llegar a Unity Catalog: para producción, créalo con un service principal.
@@ -155,7 +156,7 @@ Una cadena que llama a Foundation Model APIs se sirve como **modelo custom en CP
 ```sql
 -- Modelo base: el request es un STRING
 SELECT id,
-       ai_query('databricks-meta-llama-3-3-70b-instruct',
+       ai_query('system.ai.meta-llama-3-3-70b-instruct',
                 'Resume en una línea: ' || review,
                 failOnError => false) AS summary
 FROM main.retail.reviews;
@@ -169,7 +170,8 @@ FROM main.support.tickets;
 ```
 
 - Se programa con **Lakeflow Jobs**, o va dentro de una pipeline o de Structured Streaming.
-- `failOnError => false` conserva las filas buenas y devuelve el error de las malas. La documentación actual también nombra los modelos como `system.ai.*`.
+- `failOnError => false` conserva las filas buenas y devuelve el error de las malas.
+- `system.ai.<modelo>` es el nombre del modelo en Unity Catalog (Unity Gateway). También verás el nombre del endpoint, `databricks-<modelo>`.
 - `modelParameters` ajusta `max_tokens` o `temperature`; `responseFormat` fuerza salida estructurada.
 - Manda toda la tabla en una sola query: la función paraleliza y reintenta sola. No corre en SQL warehouses Classic.
 - Si hay una función específica (`ai_classify`, `ai_extract`, `ai_summarize`), es la primera opción; `ai_query` es para controlar modelo y prompt.

@@ -76,7 +76,22 @@ response_format = {
 | Redactar una respuesta con documentos propios | **Question answering / generación (RAG)** | LLM + AI Search |
 | Preguntar en lenguaje natural sobre tablas | **Text-to-SQL** | Genie Agents (antes Genie Spaces) |
 
-Para un prompt y modelo a medida dentro de SQL está `ai_query`.
+Para un prompt y modelo a medida dentro de SQL está `ai_query`, por ejemplo:
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT id,
+       ai_query(
+         -- el modelo que eliges
+         'system.ai.meta-llama-3-3-70b-instruct',
+         -- tu prompt + la columna
+         'Responde amable y en una frase: ' || review
+       ) AS respuesta
+FROM main.retail.reviews;
+```
+
+Lee cada reseña de la tabla y devuelve una respuesta por fila. El detalle (errores, endpoints propios, batch) está en el módulo 4.
 
 ## 3. Componentes de la cadena
 
