@@ -166,6 +166,7 @@ Start with the simplest design that works, and cap the number of agent iteration
 | **Information Extraction** | Turn documents or text into fields from a schema, at scale | Current in its new version (on `ai_extract`) |
 
 - **Knowledge Assistant:** sources are a volume, a table or an AI Search index (up to 10). Files: txt, pdf, md, ppt/pptx, doc/docx; files over 100 MB or 500 pages are skipped. Click **Sync** after adding files.
+- **Genie Agents for documents?** On the exam, Genie = tables (generates SQL) and Knowledge Assistant = documents (RAG). Today a Genie Agent does both: SQL over tables and, in **Agent mode**, retrieval with citations over files in Unity Catalog volumes.
 - **Supervisor:** up to 50 agents and tools; each end user needs access to every subagent.
 - **Information Extraction:** define the schema, evaluate against ground truth and run it in SQL or a Lakeflow pipeline.
 - **Agent Bricks** is now also the name of the whole platform for building agents in code (formerly Mosaic AI Agent Framework).
@@ -186,6 +187,162 @@ Underline three things: the expected **output**, the **constraint** (no code, st
 - If you have access to Agent Bricks, try **Information Extraction** on a few PDFs.
 </HandsOn>
 
+## Hands-on, step by step
+
+Open a notebook or the SQL Editor with serverless compute. If your workspace does not recognize the `system.ai.*` name, use the endpoint name: `databricks-meta-llama-3-3-70b-instruct`.
+
+<Steps title="1. Plain prompt, few-shot and json_schema">
+
+1. Copy this query and run it. It classifies the same three tickets in three ways.
+2. Run it two or three times and compare the columns.
+
+<p class="code-label">SQL</p>
+
+```sql
+WITH tickets AS (
+  SELECT * FROM VALUES
+    (1, 'I was charged twice this month'),
+    (2, 'My package has been late since Monday'),
+    (3, 'The app crashes and now I cannot see my invoice')
+  AS t(id, body)
+)
+SELECT
+  id,
+  -- Plain prompt
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Classify this ticket as billing, shipping or technical: ' || body) AS simple,
+  -- Few-shot: instruction + examples
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Classify the ticket. Reply with the category only.\n' ||
+    'Ticket: I cannot sign in\nCategory: technical\n' ||
+    'Ticket: I want a refund\nCategory: billing\n' ||
+    'Ticket: ' ||
+    body || '\nCategory:') AS few_shot,
+  -- Same plain prompt, with a schema
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Classify this ticket as billing, shipping or technical: ' || body,
+    responseFormat => '{
+      "type": "json_schema",
+      "json_schema": {
+        "name": "ticket",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "category": {"type": "string", "enum": ["billing", "shipping", "technical"]}
+          }
+        }
+      }
+    }') AS json_schema
+FROM tickets;
+```
+
+**What to look for:** the plain prompt may add sentences or explanations. Few-shot usually returns just the label. `json_schema` always returns the same key, `category`, with one of the three values. Ticket 3 is ambiguous: the schema fixes the format, it does not guarantee the right category.
+
+**In the Playground:** pick a model, paste each prompt with a ticket and repeat. It works for the first two; `json_schema` is easier to test with the query.
+
+</Steps>
+
+<Steps title="2. ai_classify, ai_extract and ai_summarize">
+
+1. Replace the texts with your own (up to five).
+2. Run the query: each function adds a column.
+
+<p class="code-label">SQL</p>
+
+```sql
+WITH texts AS (
+  SELECT * FROM VALUES
+    ('This is Ana Ruiz. On March 3 I paid 120 dollars and order A-1023 never arrived.'),
+    ('Luis Paz: the app has crashed when opening order B-2044 since yesterday.')
+  AS t(body)
+)
+SELECT
+  ai_classify(body, '["billing", "shipping", "technical"]') AS label,
+  ai_extract(body, '["name", "order", "amount"]')            AS fields,
+  ai_summarize(body, 10)                                     AS summary
+FROM texts;
+```
+
+**What to look for:** a label, some fields and a short text: three different tasks on the same input. `ai_classify` and `ai_extract` return the result inside `response`.
+
+</Steps>
+
+<Steps title="3. Unity Catalog function as a tool">
+
+1. Create the function with a name that says nothing:
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REPLACE FUNCTION workspace.default.f1(x DOUBLE)
+RETURNS DOUBLE
+RETURN 5 + x * 2;
+```
+
+2. Open **Playground** and pick a model labeled **Tools enabled**.
+3. Click **Tools** → **+ Add tool** → **UC Function** and select `f1`.
+4. Ask: "How much does it cost to ship a 7 kg package?". Check whether it calls the function.
+5. Create the clear version, remove `f1`, add this one and ask again:
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REPLACE FUNCTION workspace.default.get_shipping_cost(
+  weight_kg DOUBLE COMMENT 'Package weight in kilograms'
+)
+RETURNS DOUBLE
+COMMENT 'Shipping cost in dollars, based on package weight.'
+RETURN 5 + weight_kg * 2;
+```
+
+**What to look for:** with the second function the answer should be 19 dollars and you should see the tool call. The logic is the same: only the name and comments changed.
+
+</Steps>
+
+<Steps title="4. Table of inputs, outputs, sources and constraints">
+
+1. Pick a real case from your work.
+2. Fill in one row per question. Example with a warranty assistant:
+
+| Question | Example |
+|---|---|
+| **Decision or action** | Say whether a product is under warranty |
+| **Inputs** | Question, order number |
+| **Output** | Yes or no, reason and policy citation |
+| **Sources** | Policy PDF and orders table |
+| **Constraints** | Under 5 seconds; each customer sees only their own orders |
+| **Components** | AI Search, a Unity Catalog function and `json_schema` output |
+
+**What to look for:** the components row comes last. If you cannot fill it in, an input, output or source is still undefined.
+
+</Steps>
+
+<Steps title="5. Information Extraction on PDFs">
+
+1. Upload two or three PDFs without sensitive data to a Unity Catalog volume.
+2. Go to **Agents** → **Create Agent** → **Information Extraction**.
+3. Click **Select volume**, choose the volume, then **Create Agent**.
+4. Describe the fields ("invoice number, vendor and total") and click **Generate Schema**.
+5. Click **Save and run extraction** and compare with the PDFs.
+6. To use it on more documents: **Use Agent** → **Run in SQL**.
+
+If you do not see that option or it does not accept your PDFs, do the same in SQL (Databricks Runtime 17.3 or above). Replace the path with yours:
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT
+  path,
+  ai_extract(
+    ai_parse_document(content),
+    '["invoice_number", "vendor", "total"]'
+  ) AS fields
+FROM READ_FILES('/Volumes/workspace/default/invoices/', format => 'binaryFile');
+```
+
+</Steps>
+
 ## Cheat sheet
 
 | If you need… | Use |
@@ -197,6 +354,7 @@ Underline three things: the expected **output**, the **constraint** (no code, st
 | Follow-ups that retrieve badly | Query rewriting |
 | A mandatory order | Deterministic chain |
 | Steps that depend on the question | Tool-calling agent |
-| Q&A over documents, no code | Knowledge Assistant (now Genie Agents) |
+| Q&A over documents, no code | **On the exam:** Knowledge Assistant. Today: Genie Agents in Agent mode, with files in volumes |
+| Q&A over tables, no code | Genie Agents (formerly Genie Spaces): generates SQL |
 | Several agents behind one entry point | Multiagent Supervisor (now Supervisor Agent, legacy) |
 | Thousands of documents into a table | Information Extraction |

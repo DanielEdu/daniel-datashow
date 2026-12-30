@@ -9,6 +9,7 @@ import Key from './Key.astro';
 import Trap from './Trap.astro';
 import Tip from './Tip.astro';
 import HandsOn from './HandsOn.astro';
+import Steps from './Steps.astro';
 import { getCert } from '../../data/certificaciones';
 import { BANKS } from '../../data/certificaciones/banks';
 import { SITE_TITLE } from '../../consts';
@@ -94,7 +95,7 @@ const shortName = cert.name.replace('Databricks Certified ', '');
 				<Objectives lang={lang} objectives={sec.objectives} />
 
 				<div class="cert-prose" lang={fallback ? 'es' : lang}>
-					<Content components={{ Key, Trap, Tip, HandsOn }} />
+					<Content components={{ Key, Trap, Tip, HandsOn, Steps }} />
 				</div>
 
 				{

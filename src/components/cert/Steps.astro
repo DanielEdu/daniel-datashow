@@ -1,0 +1,9 @@
+---
+// Paso a paso desplegable de una tarea del hands-on. Va fuera de <HandsOn>: ahí cada <li> se vuelve casilla.
+interface Props { title: string }
+const { title } = Astro.props;
+---
+<details class="c-steps">
+	<summary>{title}</summary>
+	<div class="c-steps-body"><slot /></div>
+</details>

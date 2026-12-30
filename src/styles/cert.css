@@ -1343,3 +1343,24 @@ a.cert-mod-row:hover {
 		display: none;
 	}
 }
+
+/* Paso a paso del hands-on */
+.c-steps {
+	border: 1px solid var(--c-border);
+	border-radius: 10px;
+	background: var(--c-surface);
+	margin: 0.6rem 0;
+	padding: 0 1.1rem;
+}
+.c-steps summary {
+	cursor: pointer;
+	padding: 0.8rem 0;
+	font-weight: 600;
+	color: var(--c-ink-strong);
+}
+.c-steps summary:hover {
+	color: var(--c-accent-ink);
+}
+.c-steps-body {
+	padding-bottom: 0.6rem;
+}

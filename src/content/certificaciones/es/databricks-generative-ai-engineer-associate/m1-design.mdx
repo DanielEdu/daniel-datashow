@@ -166,6 +166,7 @@ Empieza por el diseño más simple que funcione y pon un límite de iteraciones 
 | **Information Extraction** | Convertir documentos o texto en campos según un esquema, a escala | Vigente en su versión nueva (sobre `ai_extract`) |
 
 - **Knowledge Assistant:** fuentes en volumen, tabla o índice de AI Search (hasta 10). Archivos txt, pdf, md, ppt/pptx y doc/docx; omite los de más de 100 MB o 500 páginas. Al agregar archivos hay que pulsar **Sync**.
+- **¿Genie Agents para documentos?** En el examen, Genie = tablas (genera SQL) y Knowledge Assistant = documentos (RAG). Hoy un Genie Agent hace las dos cosas: SQL sobre tablas y, en **Agent mode**, búsqueda con citas sobre archivos de volúmenes de Unity Catalog.
 - **Supervisor:** hasta 50 agentes y herramientas; cada usuario final necesita permiso sobre cada subagente.
 - **Information Extraction:** defines el esquema, evalúas contra datos con ground truth y lo ejecutas en SQL o en un pipeline de Lakeflow.
 - **Agent Bricks** hoy es también el nombre de toda la plataforma para construir agentes en código (antes Mosaic AI Agent Framework).
@@ -186,6 +187,162 @@ Subraya tres cosas: la **salida** esperada, la **restricción** (sin código, fo
 - Si tienes acceso a Agent Bricks, prueba **Information Extraction** con unos PDF.
 </HandsOn>
 
+## Paso a paso del hands-on
+
+Abre un notebook o el SQL Editor con cómputo serverless. Si tu workspace no reconoce el nombre `system.ai.*`, usa el del endpoint: `databricks-meta-llama-3-3-70b-instruct`.
+
+<Steps title="1. Prompt simple, few-shot y json_schema">
+
+1. Copia esta consulta y ejecútala. Clasifica los mismos tres tickets de tres formas.
+2. Ejecútala dos o tres veces y compara las columnas.
+
+<p class="code-label">SQL</p>
+
+```sql
+WITH tickets AS (
+  SELECT * FROM VALUES
+    (1, 'Me cobraron dos veces este mes'),
+    (2, 'Mi paquete no llega desde el lunes'),
+    (3, 'La app se cierra y ahora no veo mi factura')
+  AS t(id, body)
+)
+SELECT
+  id,
+  -- Prompt simple
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Clasifica este ticket en billing, shipping o technical: ' || body) AS simple,
+  -- Few-shot: instrucción + ejemplos
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Clasifica el ticket. Responde solo con la categoría.\n' ||
+    'Ticket: No puedo iniciar sesión\nCategory: technical\n' ||
+    'Ticket: Quiero un reembolso\nCategory: billing\n' ||
+    'Ticket: ' ||
+    body || '\nCategory:') AS few_shot,
+  -- Mismo prompt simple, con esquema
+  ai_query('system.ai.meta-llama-3-3-70b-instruct',
+    'Clasifica este ticket en billing, shipping o technical: ' || body,
+    responseFormat => '{
+      "type": "json_schema",
+      "json_schema": {
+        "name": "ticket",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "category": {"type": "string", "enum": ["billing", "shipping", "technical"]}
+          }
+        }
+      }
+    }') AS json_schema
+FROM tickets;
+```
+
+**Qué mirar:** el prompt simple puede agregar frases o explicaciones. Few-shot suele devolver solo la etiqueta. `json_schema` devuelve siempre la misma clave, `category`, con uno de los tres valores. El ticket 3 es ambiguo: el esquema fija el formato, no garantiza que la categoría sea la correcta.
+
+**En el Playground:** elige un modelo, pega cada prompt con un ticket y repite. Sirve para los dos primeros; `json_schema` es más fácil de probar con la consulta.
+
+</Steps>
+
+<Steps title="2. ai_classify, ai_extract y ai_summarize">
+
+1. Cambia los textos por los tuyos (hasta completar cinco).
+2. Ejecuta la consulta: cada función agrega una columna.
+
+<p class="code-label">SQL</p>
+
+```sql
+WITH textos AS (
+  SELECT * FROM VALUES
+    ('Soy Ana Ruiz. El 3 de marzo pagué 120 dólares y el pedido A-1023 no llegó.'),
+    ('Luis Paz: la app se cierra al abrir el pedido B-2044 desde ayer.')
+  AS t(body)
+)
+SELECT
+  ai_classify(body, '["billing", "shipping", "technical"]') AS etiqueta,
+  ai_extract(body, '["nombre", "pedido", "monto"]')          AS campos,
+  ai_summarize(body, 10)                                     AS resumen
+FROM textos;
+```
+
+**Qué mirar:** una etiqueta, unos campos y un texto corto: tres tareas distintas sobre la misma entrada. `ai_classify` y `ai_extract` devuelven el resultado dentro de `response`. `ai_summarize` está pensada sobre todo para inglés.
+
+</Steps>
+
+<Steps title="3. Función de Unity Catalog como herramienta">
+
+1. Crea la función con un nombre que no dice nada:
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REPLACE FUNCTION workspace.default.f1(x DOUBLE)
+RETURNS DOUBLE
+RETURN 5 + x * 2;
+```
+
+2. Abre **Playground** y elige un modelo con la etiqueta **Tools enabled**.
+3. Pulsa **Tools** → **+ Add tool** → **UC Function** y selecciona `f1`.
+4. Pregunta: «¿Cuánto cuesta enviar un paquete de 7 kg?». Mira si llama la función.
+5. Crea la versión clara, quita `f1`, agrega esta y repite la pregunta:
+
+<p class="code-label">SQL</p>
+
+```sql
+CREATE OR REPLACE FUNCTION workspace.default.get_shipping_cost(
+  weight_kg DOUBLE COMMENT 'Peso del paquete en kilogramos'
+)
+RETURNS DOUBLE
+COMMENT 'Costo de envío en dólares según el peso del paquete.'
+RETURN 5 + weight_kg * 2;
+```
+
+**Qué mirar:** con la segunda función la respuesta debe ser 19 dólares y debe verse la llamada a la herramienta. La lógica es la misma: solo cambiaron el nombre y los comentarios.
+
+</Steps>
+
+<Steps title="4. Tabla de entradas, salidas, fuentes y restricciones">
+
+1. Elige un caso real de tu trabajo.
+2. Completa una fila por pregunta. Ejemplo con un asistente de garantías:
+
+| Pregunta | Ejemplo |
+|---|---|
+| **Decisión o acción** | Decir si un producto está en garantía |
+| **Entradas** | Pregunta, número de pedido |
+| **Salida** | Sí o no, motivo y cita de la política |
+| **Fuentes** | Política en PDF y tabla de pedidos |
+| **Restricciones** | Menos de 5 segundos; cada cliente ve solo sus pedidos |
+| **Componentes** | AI Search, función de Unity Catalog y salida con `json_schema` |
+
+**Qué mirar:** la fila de componentes se llena al final. Si no puedes completarla, falta definir una entrada, una salida o una fuente.
+
+</Steps>
+
+<Steps title="5. Information Extraction con PDF">
+
+1. Sube dos o tres PDF sin datos sensibles a un volumen de Unity Catalog.
+2. Ve a **Agents** → **Create Agent** → **Information Extraction**.
+3. Pulsa **Select volume**, elige el volumen y luego **Create Agent**.
+4. Describe los campos («número de factura, proveedor y total») y pulsa **Generate Schema**.
+5. Pulsa **Save and run extraction** y compara con los PDF.
+6. Para usarlo en más documentos: **Use Agent** → **Run in SQL**.
+
+Si no ves esa opción o no acepta tus PDF, haz lo mismo con SQL (Databricks Runtime 17.3 o superior). Cambia la ruta por la tuya:
+
+<p class="code-label">SQL</p>
+
+```sql
+SELECT
+  path,
+  ai_extract(
+    ai_parse_document(content),
+    '["numero_factura", "proveedor", "total"]'
+  ) AS campos
+FROM READ_FILES('/Volumes/workspace/default/facturas/', format => 'binaryFile');
+```
+
+</Steps>
+
 ## Cheat sheet
 
 | Si necesitas… | Usa |
@@ -197,6 +354,7 @@ Subraya tres cosas: la **salida** esperada, la **restricción** (sin código, fo
 | Seguimientos que recuperan mal | Reescritura de la consulta |
 | Orden obligatorio | Cadena determinística |
 | Pasos que dependen de la pregunta | Agente con tool calling |
-| Preguntas sobre documentos, sin código | Knowledge Assistant (hoy Genie Agents) |
+| Preguntas sobre documentos, sin código | **En el examen:** Knowledge Assistant. Hoy: Genie Agents en Agent mode, con archivos en volúmenes |
+| Preguntas sobre tablas, sin código | Genie Agents (antes Genie Spaces): genera SQL |
 | Varios agentes tras una sola entrada | Multiagent Supervisor (hoy Supervisor Agent, legacy) |
 | Miles de documentos a una tabla | Information Extraction |
