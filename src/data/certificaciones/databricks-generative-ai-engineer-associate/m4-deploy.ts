@@ -50,6 +50,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'`predict` runs on every request, so per-request pre-processing and post-processing belong there, wrapped around the chain call. `load_context` runs once when the model is loaded and never sees a request, so nothing placed there can clean a question or edit an answer. The input example only documents the input format and is used to infer the signature. A model description is metadata and is never appended to responses.',
 				trap: 'load_context = one time setup (clients, files, weights). predict = everything that depends on the request.',
+				explanationEs:
+					'`predict` se ejecuta en cada solicitud, así que el preprocesamiento y el posprocesamiento por solicitud van ahí, alrededor de la llamada a la cadena. `load_context` se ejecuta una vez, cuando se carga el modelo, y nunca ve una solicitud, así que nada de lo que pongas ahí puede limpiar una pregunta o editar una respuesta. El input example solo documenta el formato de entrada y sirve para inferir la signature. La descripción de un modelo es metadata y nunca se agrega a las respuestas.',
+				trapEs: 'load_context = preparación única (clientes, archivos, pesos). predict = todo lo que depende de la solicitud.',
 				docs: [`${D}/machine-learning/model-serving/deploy-custom-python-code`],
 			},
 			{
@@ -77,6 +80,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Automatic authentication passthrough needs the dependencies declared at logging time (`DatabricksVectorSearchIndex`, `DatabricksServingEndpoint`). Databricks then issues short-lived, rotated credentials limited to those resources. A hard-coded token is a long-lived secret stored inside the model. `CAN QUERY` on the agent endpoint controls who can call the agent, not what the agent can reach. `pip_requirements` lists Python packages and has no effect on permissions.',
 				trap: 'Works in the notebook but fails on the endpoint with permissions: missing resources in log_model.',
+				explanationEs:
+					'El automatic authentication passthrough necesita que las dependencias se declaren al hacer el log del modelo (`DatabricksVectorSearchIndex`, `DatabricksServingEndpoint`). Databricks emite entonces credenciales de corta duración, que rotan y se limitan a esos recursos. Un token escrito en el código es un secreto de larga duración guardado dentro del modelo. `CAN QUERY` sobre el endpoint del agente controla quién puede llamar al agente, no a qué puede acceder el agente. `pip_requirements` lista paquetes de Python y no afecta los permisos.',
+				trapEs: 'Funciona en el notebook pero falla en el endpoint por permisos: faltan resources en log_model.',
 				docs: [
 					`${D}/agents/custom-agents/model-serving/agent-authentication-model-serving`,
 					`${D}/agents/custom-agents/model-serving/log-agent`,
@@ -98,6 +104,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Models in Unity Catalog require a signature, and passing an `input_example` lets MLflow infer it. Declaring the pip requirements makes the serving environment install the libraries the code imports. Workload size changes compute capacity, not which packages exist. A search index stores documents and vectors, not model metadata. The flavor describes how the model is saved and loaded (`pyfunc`, `langchain`), and the embedding model is a separate dependency reached through an endpoint.',
 				trap: 'RAG package checklist: flavor, embedding model, retriever, dependencies, input example, signature.',
+				explanationEs:
+					'Los modelos en Unity Catalog requieren una signature, y pasar un `input_example` permite que MLflow la infiera. Declarar los pip requirements hace que el entorno de serving instale las librerías que importa el código. El workload size cambia la capacidad de cómputo, no qué paquetes existen. Un índice de búsqueda guarda documentos y vectores, no metadata del modelo. El flavor describe cómo se guarda y se carga el modelo (`pyfunc`, `langchain`), y el modelo de embeddings es una dependencia aparte a la que se llega por un endpoint.',
+				trapEs: 'Lista de un paquete RAG: flavor, modelo de embeddings, retriever, dependencias, input example, signature.',
 				docs: [
 					`${D}/machine-learning/model-serving/deploy-custom-python-code`,
 					`${D}/machine-learning/manage-model-lifecycle/`,
@@ -118,6 +127,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Unity Catalog registration uses the `databricks-uc` registry URI and a three-level name `catalog.schema.model`. A one-level name does not place the model in `prod.hr`. The tracking URI controls where runs and experiments are logged, not where models are registered. The `databricks` registry URI points to the legacy Workspace Model Registry. Creating the model also requires `USE CATALOG`, `USE SCHEMA` and `CREATE MODEL`.',
 				trap: 'UC model = registry URI databricks-uc + catalog.schema.model + signature.',
+				explanationEs:
+					'El registro en Unity Catalog usa el registry URI `databricks-uc` y un nombre de tres niveles `catalog.schema.model`. Un nombre de un solo nivel no ubica el modelo en `prod.hr`. El tracking URI controla dónde se registran los runs y experimentos, no dónde se registran los modelos. El registry URI `databricks` apunta al Workspace Model Registry legacy. Crear el modelo también requiere `USE CATALOG`, `USE SCHEMA` y `CREATE MODEL`.',
+				trapEs: 'Modelo en UC = registry URI databricks-uc + catalog.schema.model + signature.',
 				docs: [`${D}/machine-learning/manage-model-lifecycle/`],
 			},
 			{
@@ -147,6 +159,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'A Delta Sync index on a standard endpoint needs the source table to use a change data feed so the sync can process only what changed. `embedding_vector_column` expects a column of precomputed `array<float>` vectors, not raw text. Continuous sync also depends on the change feed. A Direct Vector Access index does not sync from a table at all: the application has to upsert and delete records itself.',
 				trap: 'Standard endpoint + Delta Sync = change data feed on the source table (row tracking enables it automatically).',
+				explanationEs:
+					'Un Delta Sync index en un endpoint estándar necesita que la tabla de origen use change data feed para que la sincronización procese solo lo que cambió. `embedding_vector_column` espera una columna `array<float>` con vectores ya calculados, no texto sin procesar. La sincronización continua también depende del change feed. Un Direct Vector Access index no se sincroniza desde ninguna tabla: la aplicación debe hacer el upsert y el borrado de los registros por su cuenta.',
+				trapEs: 'Endpoint estándar + Delta Sync = change data feed en la tabla de origen (row tracking lo activa automáticamente).',
 				docs: [`${D}/ai-search/create-ai-search`, `${D}/ai-search/ai-search`],
 			},
 			{
@@ -164,6 +179,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'A large, scheduled, latency-tolerant workload is batch inference. `ai_query` runs on the whole table, handles parallelization and retries, and with `failOnError => false` it returns an error message for the failed rows instead of failing the query. A chat app is for interactive use. A sequential loop from the driver is slow and loses the run on the first failure. AI Search retrieves similar records, it does not generate summaries or categories.',
 				trap: 'Millions of rows, scheduled, nobody waiting: ai_query (batch), not a real-time request loop.',
+				explanationEs:
+					'Una carga grande, programada y tolerante a la latencia es inferencia batch. `ai_query` se ejecuta sobre toda la tabla, se encarga de la paralelización y los reintentos, y con `failOnError => false` devuelve un mensaje de error en las filas que fallaron en lugar de hacer fallar la consulta. Una app de chat es para uso interactivo. Un bucle secuencial desde el driver es lento y pierde la ejecución al primer fallo. AI Search recupera registros similares, no genera resúmenes ni categorías.',
+				trapEs: 'Millones de filas, programado y sin nadie esperando: ai_query (batch), no un bucle de solicitudes en tiempo real.',
 				docs: [`${D}/large-language-models/ai-query`, `${D}/large-language-models/batch-inference-pipelines`],
 			},
 			{
@@ -181,6 +199,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Storage-optimized endpoints target very large indexes (over one billion vectors at dimension 768) at a lower cost per vector, with somewhat higher latency, and triggered sync runs only when needed. A standard endpoint holds about 320 million vectors at dimension 768, so 450 million do not fit, and continuous mode or extra target QPS add cost the requirement does not ask for. Storage-optimized endpoints do not support Direct Vector Access indexes.',
 				trap: 'Storage-optimized: huge and cheap, slower, triggered sync only. Standard: low latency, about 320M vectors at 768.',
+				explanationEs:
+					'Los endpoints storage-optimized están pensados para índices muy grandes (más de mil millones de vectores con dimensión 768) a un costo menor por vector, con una latencia algo mayor, y la sincronización triggered se ejecuta solo cuando hace falta. Un endpoint estándar admite unos 320 millones de vectores con dimensión 768, así que 450 millones no caben, y el modo continuo o un target QPS adicional suman un costo que el requisito no pide. Los endpoints storage-optimized no admiten índices Direct Vector Access.',
+				trapEs: 'Storage-optimized: enorme y barato, más lento, solo sincronización triggered. Estándar: baja latencia, unos 320 M de vectores a 768.',
 				docs: [`${D}/ai-search/ai-search`, `${D}/ai-search/best-practices`, `${D}/ai-search/cost-management`],
 			},
 			{
@@ -198,6 +219,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Long-term memory must live in a durable store outside the serving process. Databricks agent memory is backed by Lakebase (Postgres), entries are partitioned by actor and can be searched in natural language. An in-process dictionary is lost on restart or scale to zero and is not shared between replicas. MLflow parameters describe a training or logging run and are not an application database. LLM calls are stateless: only what is sent in the request is in the context.',
 				trap: 'State that must survive restarts and replicas goes to Lakebase, never to memory inside the model object.',
+				explanationEs:
+					'La memoria de largo plazo debe vivir en un almacenamiento durable fuera del proceso de serving. La memoria de agentes de Databricks se apoya en Lakebase (Postgres), y sus entradas se particionan por actor y se pueden buscar en lenguaje natural. Un diccionario dentro del proceso se pierde al reiniciar o al escalar a cero y no se comparte entre réplicas. Los parámetros de MLflow describen un run de entrenamiento o de registro y no son una base de datos para la aplicación. Las llamadas al LLM no guardan estado: en el contexto solo está lo que se envía en la solicitud.',
+				trapEs: 'El estado que debe sobrevivir a reinicios y réplicas va en Lakebase, nunca en memoria dentro del objeto del modelo.',
 				docs: [`${D}/agents/custom-agents/stateful-agents`, `${D}/agents/agent-memory/managed-memory`],
 			},
 			{
@@ -216,6 +240,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Databricks already provides an MCP server for Genie Agents, so there is nothing to host, and it applies the permissions of the caller. An existing third-party MCP server is registered as an external MCP: the credential stays in the Unity Catalog connection and access is granted and audited centrally. A custom wrapper adds code and maintenance for capabilities that already exist. A key in the prompt can leak through outputs, logs and traces. Similarity search returns similar text, it does not aggregate sales figures.',
 				trap: 'Managed (Databricks-provided) for Databricks data, external for a third-party MCP that already exists, custom only when no server exists.',
+				explanationEs:
+					'Databricks ya ofrece un servidor MCP para los Genie Agents, así que no hay nada que alojar, y aplica los permisos de quien llama. Un servidor MCP de terceros que ya existe se registra como MCP externo: la credencial queda en la conexión de Unity Catalog y el acceso se otorga y se audita de forma centralizada. Un wrapper propio agrega código y mantenimiento para capacidades que ya existen. Una clave en el prompt puede filtrarse por las salidas, los logs y los traces. La búsqueda por similitud devuelve texto parecido, no agrega cifras de ventas.',
+				trapEs: 'Administrado (provisto por Databricks) para datos de Databricks, externo para un MCP de terceros que ya existe, propio solo cuando no existe ningún servidor.',
 				docs: [
 					`${D}/agents/mcp-tools/`,
 					`${D}/agents/mcp-tools/built-in-mcp-services`,
@@ -237,6 +264,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'The Databricks Genie app brings Genie into Teams direct messages and channels, can be pinned to a specific Genie Agent and answers with the permissions of each user, with no interface to build. A Streamlit app is a separate interface that the team must write and maintain. The Review App is meant for experts to give feedback on an agent. AI Playground is for prototyping, not for business users inside Teams.',
 				trap: 'Users already live in Teams or Slack: bring the agent there. Custom screens or workflows: Databricks Apps.',
+				explanationEs:
+					'La app Databricks Genie lleva Genie a los mensajes directos y canales de Teams, se puede fijar a un Genie Agent específico y responde con los permisos de cada usuario, sin ninguna interfaz que construir. Una app de Streamlit es una interfaz aparte que el equipo debe escribir y mantener. La Review App está pensada para que los expertos den feedback sobre un agente. AI Playground es para prototipar, no para usuarios de negocio dentro de Teams.',
+				trapEs: 'Los usuarios ya viven en Teams o Slack: lleva el agente ahí. Pantallas o flujos a medida: Databricks Apps.',
 				docs: [`${D}/integrations/msft-teams`, `${D}/integrations/msft-genie`],
 			},
 		],
@@ -270,6 +300,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'Data flows left to right: the prompt template turns the input dictionary into messages, the chat model returns a message object, and `StrOutputParser` extracts its text. Putting the model first sends it an unformatted dictionary. Putting the parser before the model leaves the final result as a message object instead of a string. Putting the parser first gives it a dictionary that is not a model output.',
 				trap: 'Order of a basic chain: prompt, model, parser. A retriever, when present, goes before the prompt.',
+				explanationEs:
+					'Los datos fluyen de izquierda a derecha: el prompt template convierte el diccionario de entrada en mensajes, el chat model devuelve un objeto mensaje y `StrOutputParser` extrae su texto. Poner primero el modelo le envía un diccionario sin formato. Poner el parser antes del modelo deja el resultado final como un objeto mensaje en lugar de un string. Poner primero el parser le entrega un diccionario que no es una salida del modelo.',
+				trapEs: 'Orden de una cadena básica: prompt, modelo, parser. El retriever, cuando existe, va antes del prompt.',
 				docs: [`${D}/mlflow3/genai/tracing/integrations/langchain`, `${D}/agents/custom-agents/model-serving/log-agent`],
 			},
 			{
@@ -287,6 +320,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'With Foundation Model APIs the model inference already happens in Databricks-hosted endpoints, so the chain only orchestrates: it can be served as a custom model on CPU that calls them. Provisioned throughput serves supported model architectures, not arbitrary chain code. A foundation model endpoint only generates text and knows nothing about your index. A nightly batch cannot answer new questions in real time.',
 				trap: 'The chain endpoint needs no GPU when the LLM is behind Foundation Model APIs.',
+				explanationEs:
+					'Con Foundation Model APIs la inferencia del modelo ya ocurre en endpoints alojados por Databricks, así que la cadena solo orquesta: se puede servir como modelo personalizado en CPU que los llama. Provisioned throughput sirve arquitecturas de modelos compatibles, no código arbitrario de una cadena. Un endpoint de foundation model solo genera texto y no sabe nada de tu índice. Un batch nocturno no puede responder preguntas nuevas en tiempo real.',
+				trapEs: 'El endpoint de la cadena no necesita GPU cuando el LLM está detrás de Foundation Model APIs.',
 				docs: [
 					`${D}/machine-learning/foundation-model-apis/`,
 					`${D}/agents/custom-agents/model-serving/deploy-agent`,
@@ -308,6 +344,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'The two building blocks are the endpoint (compute that serves queries, able to host several indexes) and the index (a Unity Catalog object). A Delta Sync index stays in step with its source in continuous or triggered mode. A Direct Vector Access index has no source table sync: you upsert and delete through the API. AI Search ranks by L2 distance (HNSW), so vectors must be normalized if you want cosine behaviour. Hybrid search combines vector similarity and BM25 keyword scoring.',
 				trap: 'L2 by default: normalize embeddings to get the same ranking as cosine similarity.',
+				explanationEs:
+					'Las dos piezas son el endpoint (el cómputo que atiende las consultas y puede alojar varios índices) y el índice (un objeto de Unity Catalog). Un Delta Sync index se mantiene al día con su origen en modo continuo o triggered. Un Direct Vector Access index no se sincroniza con una tabla de origen: haces el upsert y el borrado por la API. AI Search ordena por distancia L2 (HNSW), así que hay que normalizar los vectores si quieres un comportamiento de coseno. La búsqueda híbrida combina similitud vectorial y puntuación por palabras clave BM25.',
+				trapEs: 'L2 por defecto: normaliza los embeddings para obtener el mismo orden que con la similitud de coseno.',
 				docs: [`${D}/ai-search/ai-search`],
 			},
 			{
@@ -326,6 +365,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'Orchestrating the sync right after ingestion keeps a triggered index current without paying for continuous sync, and reuses embeddings instead of rebuilding. Testing components separately shows which part broke, and an evaluation gate in staging stops quality regressions before promotion. Recreating the index recomputes work and can interrupt retrieval. Editing production first bypasses review and version control. Testing only end to end in production finds failures late and does not localize them.',
 				trap: 'CI/CD for agents: test tools and retriever in isolation, evaluate the whole agent, then promote.',
+				explanationEs:
+					'Orquestar la sincronización justo después de la ingesta mantiene al día un índice triggered sin pagar sincronización continua, y reutiliza los embeddings en lugar de reconstruirlos. Probar los componentes por separado muestra qué parte se rompió, y una evaluación obligatoria en staging frena las regresiones de calidad antes de promover. Recrear el índice repite trabajo y puede interrumpir la recuperación. Editar primero en producción se salta la revisión y el control de versiones. Probar solo de extremo a extremo en producción encuentra las fallas tarde y no las localiza.',
+				trapEs: 'CI/CD para agentes: prueba herramientas y retriever por separado, evalúa el agente completo y luego promueve.',
 				docs: [
 					`${D}/ai-search/create-ai-search`,
 					`${D}/mlflow3/genai/eval-monitor/`,
@@ -347,6 +389,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'Prompt versions are immutable and an alias is a movable pointer, so reassigning `production` to version 3 rolls back with no code change once the client picks up the new target. Registering a new version does nothing while the alias still points to version 4. Deleting the alias makes the load fail. Pinning the version number in code works, but it requires the change and redeployment the question rules out.',
 				trap: 'Versions are immutable, aliases move. Promotion and rollback are alias reassignments.',
+				explanationEs:
+					'Las versiones de un prompt son inmutables y un alias es un puntero que se puede mover, así que reasignar `production` a la versión 3 revierte el cambio sin tocar código, una vez que el cliente toma el nuevo destino. Registrar una versión nueva no hace nada mientras el alias siga apuntando a la versión 4. Borrar el alias hace fallar la carga. Fijar el número de versión en el código funciona, pero exige el cambio y el redespliegue que la pregunta descarta.',
+				trapEs: 'Las versiones son inmutables, los alias se mueven. Promover y revertir es reasignar un alias.',
 				docs: [
 					`${D}/mlflow3/genai/prompt-version-mgmt/prompt-registry/`,
 					`${D}/mlflow3/genai/prompt-version-mgmt/prompt-registry/use-prompts-in-deployed-apps`,
@@ -376,6 +421,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'`artifacts` copies the file into the model itself, and `context.artifacts` gives the path of that packaged copy wherever the model is loaded. Reading the workspace path on each request fails for the same reason and adds latency. `pip_requirements` only installs Python packages. The input example describes the request format and mounts nothing.',
 				trap: 'Files the model needs travel as artifacts, not as paths from your workspace.',
+				explanationEs:
+					'`artifacts` copia el archivo dentro del propio modelo, y `context.artifacts` da la ruta de esa copia empaquetada dondequiera que se cargue el modelo. Leer la ruta del workspace en cada solicitud falla por la misma razón y agrega latencia. `pip_requirements` solo instala paquetes de Python. El input example describe el formato de la solicitud y no monta nada.',
+				trapEs: 'Los archivos que necesita el modelo viajan como artifacts, no como rutas de tu workspace.',
 				docs: [`${D}/machine-learning/model-serving/deploy-custom-python-code`],
 			},
 			{
@@ -393,6 +441,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'On-behalf-of-user authentication runs the data access with the identity of the person calling, so Unity Catalog row filters apply per user. The identity is only known at request time, which is why the client is created in `predict`. It is a preview that a workspace admin must enable. Automatic passthrough uses one system service principal for all callers. `CAN QUERY` controls who may call the endpoint, not which rows are returned. A prompt instruction is not an access control.',
 				trap: 'Same access for everyone: automatic passthrough. Different data per user: on-behalf-of-user.',
+				explanationEs:
+					'La autenticación on-behalf-of-user ejecuta el acceso a los datos con la identidad de la persona que llama, así que los row filters de Unity Catalog se aplican por usuario. La identidad solo se conoce en el momento de la solicitud, y por eso el cliente se crea en `predict`. Es una funcionalidad en preview que un administrador del workspace debe habilitar. El automatic passthrough usa un único service principal del sistema para todos. `CAN QUERY` controla quién puede llamar al endpoint, no qué filas se devuelven. Una instrucción en el prompt no es un control de acceso.',
+				trapEs: 'Mismo acceso para todos: automatic passthrough. Datos distintos por usuario: on-behalf-of-user.',
 				docs: [`${D}/agents/custom-agents/model-serving/agent-authentication-model-serving`],
 			},
 			{
@@ -419,6 +470,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'Hybrid search combines semantic similarity with keyword matching, which covers both free descriptions and exact identifiers. Full-text search (Beta) is keyword only and would miss passages that describe the symptom in other words. `ann`, the default, is vector only and often misses exact codes. A filter on the text column restricts which rows are eligible and does not rank by relevance, so useful passages that do not match it are excluded.',
 				trap: 'SKUs, codes and proper names in the query: hybrid search.',
+				explanationEs:
+					'La búsqueda híbrida combina similitud semántica con coincidencia de palabras clave, lo que cubre tanto las descripciones libres como los identificadores exactos. La búsqueda full-text (Beta) es solo por palabras clave y omitiría pasajes que describen el síntoma con otras palabras. `ann`, el valor por defecto, es solo vectorial y a menudo no encuentra códigos exactos. Un filtro sobre la columna de texto restringe qué filas son elegibles y no ordena por relevancia, así que excluye pasajes útiles que no lo cumplen.',
+				trapEs: 'SKU, códigos y nombres propios en la consulta: búsqueda híbrida.',
 				docs: [`${D}/ai-search/query-ai-search`],
 			},
 			{
@@ -436,6 +490,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'When no server exists, you write a custom MCP server and host it on Databricks Apps, which gives it compute, authentication and an HTTPS `/mcp` URL that any client can use. Registering an external MCP requires a running server that speaks Streamable HTTP, which a code repository does not. A SQL server runs queries and would leave the business logic to be improvised by the model. Text in a prompt is not executed and cannot be governed as a tool.',
 				trap: 'Your own logic and no server: custom MCP on Databricks Apps.',
+				explanationEs:
+					'Cuando no existe ningún servidor, escribes un servidor MCP propio y lo alojas en Databricks Apps, que le da cómputo, autenticación y una URL HTTPS `/mcp` que cualquier cliente puede usar. Registrar un MCP externo requiere un servidor en ejecución que hable Streamable HTTP, y un repositorio de código no lo es. Un servidor SQL ejecuta consultas y dejaría que el modelo improvisara la lógica de negocio. El texto en un prompt no se ejecuta ni se puede gobernar como herramienta.',
+				trapEs: 'Lógica propia y ningún servidor: MCP propio en Databricks Apps.',
 				docs: [`${D}/agents/mcp-tools/custom-mcp`, `${D}/ai-gateway/register-mcp-service`],
 			},
 			{
@@ -453,6 +510,9 @@ chain.invoke({"question": "What is a Delta table?"})`,
 				explanation:
 					'For a custom model, `ai_query` takes the name of the serving endpoint and a struct whose fields match the model input, and `failOnError => false` keeps successful rows and reports errors for the others. The registered model name is not an endpoint. `ai_summarize` is a task-specific function that uses its own model, not the triage chain. `vector_search` retrieves from a search index and cannot invoke a serving endpoint.',
 				trap: 'ai_query calls an endpoint, not a UC model name. Custom model request = named_struct matching the signature.',
+				explanationEs:
+					'Para un modelo personalizado, `ai_query` recibe el nombre del serving endpoint y un struct cuyos campos coinciden con la entrada del modelo, y `failOnError => false` conserva las filas correctas e informa los errores de las demás. El nombre del modelo registrado no es un endpoint. `ai_summarize` es una función para una tarea específica que usa su propio modelo, no la cadena de triage. `vector_search` recupera de un índice de búsqueda y no puede invocar un serving endpoint.',
+				trapEs: 'ai_query llama a un endpoint, no a un nombre de modelo de UC. Solicitud a un modelo personalizado = named_struct que coincida con la signature.',
 				docs: [`${D}/sql/language-manual/functions/ai_query`, `${D}/large-language-models/ai-query`],
 			},
 		],

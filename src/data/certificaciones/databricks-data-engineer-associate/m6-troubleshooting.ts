@@ -36,6 +36,9 @@ Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
 				explanation:
 					'The Max of one task (38 min, 11.6 GB) is far above the 75th percentile, which signals data skew: one key holds most of the rows. The disk spill comes from that same task. AQE skew handling only applies to shuffle joins, not to aggregations, so it will not help here. Broadcast thresholds apply to joins, not to a groupBy. Liquid Clustering changes how files are laid out for reads, not how a groupBy shuffle distributes a hot key. Salting splits the hot key into several groups; because the salt is derived from `session_id`, each session falls in exactly one group and the partial counts can be summed.',
 				trap: 'AQE is not a universal skew fix. For a skewed groupBy the answer is salting.',
+				explanationEs:
+					'El Max de una tarea (38 min, 11,6 GB) está muy por encima del percentil 75, lo que indica data skew: una clave concentra la mayoría de las filas. El spill a disco viene de esa misma tarea. El manejo de skew de AQE solo se aplica a shuffle joins, no a agregaciones, así que aquí no ayuda. Los umbrales de broadcast se aplican a joins, no a un groupBy. Liquid Clustering cambia cómo se organizan los archivos para la lectura, no cómo el shuffle de un groupBy distribuye una clave muy cargada. El salting divide esa clave en varios grupos; como el salt se deriva de `session_id`, cada sesión cae en un solo grupo y los conteos parciales se pueden sumar.',
+				trapEs: 'AQE no es una solución universal para el skew. Para un groupBy con skew, la respuesta es salting.',
 				docs: [
 					'https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page',
 					'https://docs.databricks.com/aws/en/optimizations/aqe',
@@ -56,6 +59,9 @@ Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
 				explanation:
 					'Liquid Clustering replaces partitioning and ZORDER, avoids tiny-partition problems and lets you redefine the clustering keys with ALTER TABLE without rewriting the existing data (OPTIMIZE FULL reclusters it when you need to). ZORDER on a partitioned table works but needs the partition design to stay fixed and an OPTIMIZE job you maintain. Adding high-cardinality partition columns makes the small-file problem worse. VACUUM removes unreferenced files; it does not compact or reorganize live data.',
 				trap: 'Liquid Clustering cannot be combined with partitioning or ZORDER on the same table. When the scenario says the access pattern changes, think CLUSTER BY.',
+				explanationEs:
+					'Liquid Clustering reemplaza el particionamiento y ZORDER, evita los problemas de particiones diminutas y permite redefinir las claves de clustering con ALTER TABLE sin reescribir los datos existentes (OPTIMIZE FULL los reorganiza cuando lo necesites). ZORDER en una tabla particionada funciona, pero exige que el diseño de particiones no cambie y un job de OPTIMIZE que tú mantienes. Agregar columnas de partición de alta cardinalidad empeora el problema de archivos pequeños. VACUUM elimina archivos sin referencias; no compacta ni reorganiza los datos vigentes.',
+				trapEs: 'Liquid Clustering no se puede combinar con particionamiento ni ZORDER en la misma tabla. Cuando el escenario diga que cambia el patrón de acceso, piensa en CLUSTER BY.',
 				docs: ['https://docs.databricks.com/aws/en/delta/clustering'],
 			},
 			{
@@ -73,6 +79,9 @@ Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
 				explanation:
 					'In the DAG, the topmost failed task is the root cause. Tasks that did not run because their Run if condition was not satisfied are marked Upstream failed or Excluded, and they are consequences rather than defects. Here `ingest` failed, so `clean` and `publish` (default All succeeded) are Upstream failed. `notify_oncall` is Excluded only because its upstream `export` succeeded, so At least one failed was not met; that is expected behavior, not a bug. Repair run re-executes unsuccessful tasks and their dependents without redoing the successful ones.',
 				trap: 'Count only the first red task. Upstream failed and Excluded are not independent failures.',
+				explanationEs:
+					'En el DAG, la primera tarea fallida de arriba es la causa raíz. Las tareas que no corrieron porque no se cumplió su condición Run if se marcan como Upstream failed o Excluded, y son consecuencias, no defectos. Aquí falló `ingest`, así que `clean` y `publish` (con All succeeded por defecto) quedan como Upstream failed. `notify_oncall` está Excluded solo porque su dependencia `export` terminó bien, así que no se cumplió At least one failed; es el comportamiento esperado, no un bug. Repair run vuelve a ejecutar las tareas sin éxito y sus dependientes sin repetir las que ya salieron bien.',
+				trapEs: 'Cuenta solo la primera tarea en rojo. Upstream failed y Excluded no son fallas independientes.',
 				docs: [
 					'https://docs.databricks.com/aws/en/jobs/run-if',
 					'https://docs.databricks.com/aws/en/jobs/repair-job-failures',
@@ -93,6 +102,9 @@ Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
 				explanation:
 					'`toPandas()` and `collect()` pull the entire result into the memory of the driver, a single node, so the failure is a driver OOM regardless of how many healthy executors exist. The fix is to reduce the data before collecting, or to avoid collecting. More workers or more shuffle partitions help executor-side memory problems such as skew or spill, which are not occurring. Liquid Clustering speeds up reads and does not change what the driver must hold.',
 				trap: 'Executors healthy plus a failure at toPandas or collect means driver memory. Scaling workers does not fix it.',
+				explanationEs:
+					'`toPandas()` y `collect()` llevan todo el resultado a la memoria del driver, un solo nodo, así que la falla es un OOM del driver sin importar cuántos executors sanos haya. La solución es reducir los datos antes de traerlos, o evitar traerlos. Más workers o más shuffle partitions ayudan con problemas de memoria en los executors, como skew o spill, que aquí no ocurren. Liquid Clustering acelera las lecturas y no cambia lo que debe guardar el driver.',
+				trapEs: 'Executors sanos más una falla en toPandas o collect significa memoria del driver. Escalar los workers no lo corrige.',
 				docs: ['https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/'],
 			},
 		],
@@ -115,6 +127,9 @@ Spill (Disk)        0 B     0 B     0 B      0 B     9.1 GB`,
 				explanation:
 					'The Runs tab matrix shows the total duration of each run as a bar and one cell per task, so you can see when the jump started and which task changed. The Lakeflow system tables keep run data for longer periods and let you aggregate duration per day across jobs. Raising the timeout hides the symptom without diagnosing it. Billing usage measures cost, not a duration baseline by task. The Environment tab lists configuration and says nothing about historical runtimes.',
 				trap: 'A timeout stops or hides a slow run; it never explains a regression. Compare against the baseline first.',
+				explanationEs:
+					'La matriz de la pestaña Runs muestra la duración total de cada ejecución como una barra y una celda por tarea, así que puedes ver cuándo empezó el salto y qué tarea cambió. Las system tables de Lakeflow guardan los datos de las ejecuciones por más tiempo y permiten agregar la duración por día entre jobs. Subir el timeout oculta el síntoma sin diagnosticarlo. El uso facturado mide el costo, no una línea base de duración por tarea. La pestaña Environment lista la configuración y no dice nada sobre las duraciones históricas.',
+				trapEs: 'Un timeout detiene u oculta una ejecución lenta; nunca explica una regresión. Compara primero con la línea base.',
 				docs: [
 					'https://docs.databricks.com/aws/en/jobs/monitor',
 					'https://docs.databricks.com/aws/en/admin/system-tables/jobs',
@@ -144,6 +159,9 @@ Spill (Disk)        2.0 GB  2.1 GB  2.2 GB   2.3 GB  2.5 GB`,
 				explanation:
 					'Durations and shuffle sizes are tightly grouped (Max is nowhere near 50% above the 75th percentile), so there is no skew. Every task, however, spills memory and disk because each one handles about 3.3 GB, which does not fit in the memory available per task. More shuffle partitions make each task smaller, and larger instances give each task more memory. Salting and AQE skew handling address uneven distribution, which is absent. Broadcasting both sides is not possible when 3 GB per task is being shuffled.',
 				trap: 'Skew means Max far above the rest. Uniform and high spill means undersized tasks, not a hot key.',
+				explanationEs:
+					'Las duraciones y los tamaños de shuffle están muy agrupados (el Max no llega ni de cerca a superar en 50% el percentil 75), así que no hay skew. Sin embargo, todas las tareas hacen spill de memoria y disco porque cada una maneja unos 3,3 GB, que no caben en la memoria disponible por tarea. Más shuffle partitions hacen más pequeña cada tarea, y unas instancias más grandes le dan más memoria a cada una. El salting y el manejo de skew de AQE atienden una distribución desigual, que aquí no existe. No es posible hacer broadcast de ambos lados cuando el shuffle mueve 3 GB por tarea.',
+				trapEs: 'Skew significa un Max muy por encima del resto. Un spill uniforme y alto significa tareas con poca memoria para su tamaño, no una clave muy cargada.',
 				docs: ['https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page'],
 			},
 			{
@@ -161,6 +179,9 @@ Spill (Disk)        2.0 GB  2.1 GB  2.2 GB   2.3 GB  2.5 GB`,
 				explanation:
 					'Predictive optimization identifies tables that benefit from maintenance and runs OPTIMIZE, VACUUM and ANALYZE for Unity Catalog managed tables; external tables are not supported. It does not run ZORDER, and it does not choose keys unless a table uses CLUSTER BY AUTO. It handles OPTIMIZE and VACUUM both, so scheduled maintenance jobs are no longer needed for the managed tables. File events are unrelated to this feature.',
 				trap: 'Predictive optimization is a managed-table feature. External tables keep needing your own maintenance.',
+				explanationEs:
+					'Predictive optimization identifica las tablas que se benefician del mantenimiento y ejecuta OPTIMIZE, VACUUM y ANALYZE en las tablas administradas de Unity Catalog; las tablas externas no son compatibles. No ejecuta ZORDER, y no elige claves salvo que la tabla use CLUSTER BY AUTO. Se encarga tanto de OPTIMIZE como de VACUUM, así que ya no hacen falta jobs de mantenimiento programados para las tablas administradas. Los file events no tienen relación con esta función.',
+				trapEs: 'Predictive optimization es una función de las tablas administradas. Las tablas externas siguen necesitando tu propio mantenimiento.',
 				docs: ['https://docs.databricks.com/aws/en/optimizations/predictive-optimization'],
 			},
 			{
@@ -178,6 +199,9 @@ Spill (Disk)        2.0 GB  2.1 GB  2.2 GB   2.3 GB  2.5 GB`,
 				explanation:
 					'If a cluster-scoped init script fails, the cluster does not finish starting. The event log shows why the cluster terminated, and the init script logs show the script output and error. Fix the script or the repository access, or remove the script. The Spark UI and query profile only exist once Spark is running and queries are executing. Job duration baselines and timeouts concern job runs, not a cluster that never starts.',
 				trap: 'A cluster that never starts has no Spark UI. Use the event log and init script logs.',
+				explanationEs:
+					'Si falla un init script a nivel de clúster, el clúster no termina de arrancar. El event log muestra por qué se terminó el clúster, y los logs del init script muestran su salida y su error. Corrige el script o el acceso al repositorio, o elimina el script. La Spark UI y el query profile solo existen cuando Spark está en marcha y hay consultas ejecutándose. Las líneas base de duración y los timeouts se refieren a ejecuciones de jobs, no a un clúster que nunca arranca.',
+				trapEs: 'Un clúster que nunca arranca no tiene Spark UI. Usa el event log y los logs del init script.',
 				docs: [
 					'https://docs.databricks.com/aws/en/compute/clusters-manage',
 					'https://docs.databricks.com/aws/en/init-scripts/',

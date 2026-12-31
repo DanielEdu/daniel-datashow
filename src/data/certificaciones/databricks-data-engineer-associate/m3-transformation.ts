@@ -33,6 +33,9 @@ export const m3: QuestionRound[] = [
 				explanation:
 					'`try_cast` returns NULL when a value cannot be converted, so `N/A` becomes NULL and the row is kept, while `TRIM` removes the surrounding spaces. A plain `CAST` with ANSI mode on raises an error on `N/A` and fails the job. `COALESCE` only replaces real NULLs, and `N/A` is a non-null string, so the cast would still fail. `na.drop()` removes rows with real NULLs only, so it would not remove `N/A` and it also does not satisfy "keep every row".',
 				trap: 'The text `N/A` is not NULL. Convert it with `try_cast` (or `nullif`) first, then handle the NULL.',
+				explanationEs:
+					'`try_cast` devuelve NULL cuando un valor no se puede convertir, así que `N/A` pasa a ser NULL y la fila se conserva, mientras que `TRIM` quita los espacios de los extremos. Un `CAST` simple con el modo ANSI activo lanza un error con `N/A` y hace fallar el job. `COALESCE` solo reemplaza NULL reales, y `N/A` es un string no nulo, así que el cast seguiría fallando. `na.drop()` elimina solo filas con NULL reales, así que no quitaría `N/A`, y además no cumple "keep every row".',
+				trapEs: 'El texto `N/A` no es NULL. Primero conviértelo con `try_cast` (o `nullif`) y luego trata el NULL.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/try_cast',
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-ansi-compliance',
@@ -60,6 +63,9 @@ WHERE o.status = 'PAID';`,
 				explanation:
 					'A LEFT JOIN keeps every left row with NULLs on the right side, but `WHERE o.status = \'PAID\'` is evaluated after the join and NULL = \'PAID\' is not true, so unmatched customers are filtered out and the result behaves like an inner join. Putting the condition in `ON` filters the orders before matching and keeps all customers. FULL OUTER JOIN does not change the WHERE problem. Join hints affect the physical strategy, not the result. DISTINCT cannot restore rows that were already filtered.',
 				trap: 'A WHERE predicate on the right table of a LEFT JOIN silently makes it an inner join. Filter in ON instead.',
+				explanationEs:
+					'Un LEFT JOIN conserva todas las filas de la izquierda con NULL en el lado derecho, pero `WHERE o.status = \'PAID\'` se evalúa después del join y NULL = \'PAID\' no es verdadero, así que los clientes sin coincidencia se filtran y el resultado se comporta como un inner join. Poner la condición en `ON` filtra los pedidos antes de hacer la coincidencia y conserva a todos los clientes. FULL OUTER JOIN no cambia el problema del WHERE. Los join hints afectan la estrategia física, no el resultado. DISTINCT no puede recuperar filas que ya se filtraron.',
+				trapEs: 'Un predicado WHERE sobre la tabla derecha de un LEFT JOIN lo convierte en inner join sin avisar. Filtra en ON.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join'],
 			},
 			{
@@ -77,6 +83,9 @@ WHERE o.status = 'PAID';`,
 				explanation:
 					'A broadcast hint sends the small table to every executor, so the fact table is joined locally without a shuffle. At 60 MB the table is above the default 10 MB automatic threshold, so the hint is the right way to force it. More shuffle partitions still shuffle every fact row. A cross join builds a Cartesian product, which is far more expensive. Repartitioning the fact table is itself a full shuffle of 2 TB.',
 				trap: 'If one side is small enough to fit in memory, the fix is a broadcast join, not more shuffle partitions or a repartition.',
+				explanationEs:
+					'Un broadcast hint envía la tabla pequeña a cada executor, así que la tabla de hechos se une localmente sin shuffle. Con 60 MB, la tabla supera el umbral automático por defecto de 10 MB, así que el hint es la forma correcta de forzarlo. Con más shuffle partitions igual se hace shuffle de cada fila de hechos. Un cross join genera un producto cartesiano, que es mucho más costoso. Reparticionar la tabla de hechos es en sí un shuffle completo de 2 TB.',
+				trapEs: 'Si un lado es lo bastante pequeño para caber en memoria, la solución es un broadcast join, no más shuffle partitions ni un repartition.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints',
 					'https://docs.databricks.com/aws/en/optimizations/aqe',
@@ -97,6 +106,9 @@ WHERE o.status = 'PAID';`,
 				explanation:
 					'`explode_outer` emits one row with a NULL item when the array is NULL or empty, so no order is lost (`LATERAL VIEW OUTER explode` is the equivalent older SQL form). Plain `explode` and `posexplode` drop orders whose array is NULL or empty. Wrapping the column in `coalesce(items, array())` only converts NULL to an empty array, and `explode` still produces zero rows for an empty array.',
 				trap: '`explode` drops rows with NULL or empty arrays. When no row may be lost, use `explode_outer`.',
+				explanationEs:
+					'`explode_outer` emite una fila con un elemento NULL cuando el array es NULL o está vacío, así que no se pierde ningún pedido (`LATERAL VIEW OUTER explode` es la forma SQL equivalente más antigua). `explode` y `posexplode` simples descartan los pedidos cuyo array es NULL o está vacío. Envolver la columna en `coalesce(items, array())` solo convierte NULL en un array vacío, y `explode` sigue produciendo cero filas para un array vacío.',
+				trapEs: '`explode` descarta las filas con arrays NULL o vacíos. Cuando no se puede perder ninguna fila, usa `explode_outer`.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/explode_outer',
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/explode',
@@ -117,6 +129,9 @@ WHERE o.status = 'PAID';`,
 				explanation:
 					'A window function ranks the rows inside each customer and `QUALIFY` keeps rank 1, so the latest row per key is selected explicitly and reproducibly. `dropDuplicates` on a key keeps an arbitrary row. Sorting first does not help, because the order is not guaranteed to survive the shuffle that `dropDuplicates` triggers. `distinct()` only removes rows that are identical in every column, and rows with different `updated_at` values are never identical.',
 				trap: 'dropDuplicates keeps any row per key. For the latest row per key, use ROW_NUMBER with QUALIFY (or a filter on rn = 1).',
+				explanationEs:
+					'Una window function numera las filas dentro de cada cliente y `QUALIFY` conserva la posición 1, así que la fila más reciente por clave se elige de forma explícita y reproducible. `dropDuplicates` sobre una clave conserva una fila arbitraria. Ordenar antes no ayuda, porque nada garantiza que el orden sobreviva al shuffle que provoca `dropDuplicates`. `distinct()` solo elimina filas idénticas en todas las columnas, y las filas con distintos valores de `updated_at` nunca son idénticas.',
+				trapEs: 'dropDuplicates conserva cualquier fila por clave. Para la más reciente por clave, usa ROW_NUMBER con QUALIFY (o un filtro rn = 1).',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-qualify',
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number',
@@ -151,6 +166,9 @@ df.agg(
 				explanation:
 					'`count("*")` counts all five rows, including the ones with NULL. `count("email")` counts only non-null values, which are three. `countDistinct("email")` ignores NULLs and counts the distinct values `a@x.com` and `b@x.com`, so it returns two. NULL is not treated as a distinct value, and `count("*")` does not skip NULL rows.',
 				trap: 'count(*) counts rows, count(col) skips NULLs, and countDistinct(col) also skips NULLs.',
+				explanationEs:
+					'`count("*")` cuenta las cinco filas, incluidas las que tienen NULL. `count("email")` cuenta solo los valores no nulos, que son tres. `countDistinct("email")` ignora los NULL y cuenta los valores distintos `a@x.com` y `b@x.com`, así que devuelve dos. NULL no se trata como un valor distinto, y `count("*")` no omite las filas con NULL.',
+				trapEs: 'count(*) cuenta filas, count(col) omite los NULL y countDistinct(col) también los omite.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/count',
 					'https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct',
@@ -171,6 +189,9 @@ df.agg(
 				explanation:
 					'DataFrame and SQL shuffles take their partition count from `spark.sql.shuffle.partitions`, while `spark.default.parallelism` only affects RDD operations, so the change had no effect. The right next step is to change the SQL setting, re-run, and compare duration and shuffle metrics. AQE can coalesce partitions but does not make every setting irrelevant. Where the setting is applied is not the issue. Driver memory has no relation to the number of shuffle tasks.',
 				trap: 'spark.default.parallelism is for RDDs. DataFrame and SQL shuffles follow spark.sql.shuffle.partitions.',
+				explanationEs:
+					'Los shuffles de DataFrame y SQL toman su número de particiones de `spark.sql.shuffle.partitions`, mientras que `spark.default.parallelism` solo afecta las operaciones con RDD, así que el cambio no tuvo efecto. El siguiente paso correcto es cambiar el ajuste de SQL, volver a ejecutar y comparar la duración y las métricas de shuffle. AQE puede fusionar particiones, pero eso no vuelve irrelevantes todos los ajustes. El problema no es dónde se aplica el ajuste. La memoria del driver no tiene relación con el número de tareas de shuffle.',
+				trapEs: 'spark.default.parallelism es para RDD. Los shuffles de DataFrame y SQL siguen spark.sql.shuffle.partitions.',
 				docs: [
 					'https://docs.databricks.com/aws/en/spark/conf',
 					'https://docs.databricks.com/aws/en/optimizations/aqe',
@@ -191,6 +212,9 @@ df.agg(
 				explanation:
 					'A materialized view stores the precomputed result and refreshes it on a schedule (incrementally when possible), so dashboard queries read a small result instead of scanning 4 billion rows. A standard view stores nothing and recalculates the aggregation for every query, which is the cost the team wants to avoid. A streaming table is meant for incremental append processing of new data, not for a governed aggregate over history. A temporary view lives in one session and is not a shared governed object.',
 				trap: 'A view recomputes on every query. For a shared heavy aggregate with tolerable staleness, use a materialized view.',
+				explanationEs:
+					'Una materialized view guarda el resultado ya calculado y lo actualiza según una programación (de forma incremental cuando es posible), así que las consultas del dashboard leen un resultado pequeño en lugar de escanear 4.000 millones de filas. Una vista estándar no guarda nada y recalcula la agregación en cada consulta, que es el costo que el equipo quiere evitar. Una streaming table está pensada para procesar de forma incremental datos nuevos que se agregan, no para un agregado gobernado sobre el historial. Una vista temporal vive en una sola sesión y no es un objeto compartido y gobernado.',
+				trapEs: 'Una vista recalcula en cada consulta. Para un agregado pesado y compartido que tolera cierta desactualización, usa una materialized view.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view',
 					'https://docs.databricks.com/aws/en/ldp/materialized-views',
@@ -219,6 +243,9 @@ AS SELECT * FROM STREAM bronze.orders;`,
 				explanation:
 					'`has_id` uses `ON VIOLATION DROP ROW`, so row 2 is discarded. `amount_ok` has no `ON VIOLATION` clause, which means the default warn behavior: row 3 is kept and the violation is recorded in the pipeline metrics. The update would only fail for a constraint declared with `ON VIOLATION FAIL UPDATE`. Only the `has_id` rule drops rows, so the result is not one row.',
 				trap: 'An expectation without ON VIOLATION is warn: it keeps the invalid rows and only counts them.',
+				explanationEs:
+					'`has_id` usa `ON VIOLATION DROP ROW`, así que la fila 2 se descarta. `amount_ok` no tiene cláusula `ON VIOLATION`, lo que significa el comportamiento por defecto, warn: la fila 3 se conserva y la violación queda en las métricas del pipeline. La actualización solo fallaría con una restricción declarada con `ON VIOLATION FAIL UPDATE`. Solo la regla `has_id` descarta filas, así que el resultado no es una sola fila.',
+				trapEs: 'Una expectation sin ON VIOLATION es warn: conserva las filas inválidas y solo las cuenta.',
 				docs: [
 					'https://docs.databricks.com/aws/en/ldp/expectations',
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table',
@@ -239,6 +266,9 @@ AS SELECT * FROM STREAM bronze.orders;`,
 				explanation:
 					'A Delta CHECK constraint lives on the table, so any writer is validated and a violating write fails the whole transaction. Pipeline expectations only exist inside pipeline datasets, so a decorator in ad hoc notebooks does not protect the table. NOT NULL only blocks NULLs and still allows zero or negative quantities. Primary key constraints in Unity Catalog are informational and do not validate values.',
 				trap: 'Expectations belong to pipelines. To protect a regular Delta table from every writer, use CHECK or NOT NULL constraints.',
+				explanationEs:
+					'Una restricción CHECK de Delta vive en la tabla, así que se valida a cualquier escritor y una escritura que la viole hace fallar toda la transacción. Las expectations solo existen dentro de los datasets del pipeline, así que un decorador en notebooks ad hoc no protege la tabla. NOT NULL solo bloquea los NULL y sigue permitiendo cantidades cero o negativas. Las primary key constraints de Unity Catalog son informativas y no validan valores.',
+				trapEs: 'Las expectations pertenecen a los pipelines. Para proteger una tabla Delta normal de cualquier escritor, usa restricciones CHECK o NOT NULL.',
 				docs: [
 					'https://docs.databricks.com/aws/en/tables/constraints',
 					'https://docs.databricks.com/aws/en/ldp/expectations',
@@ -264,6 +294,9 @@ AS SELECT * FROM STREAM bronze.orders;`,
 				explanation:
 					'`to_date` with a format that matches the data (`dd/MM/yyyy`) parses the strings into a DATE. A plain `cast("date")` expects the ISO form `yyyy-MM-dd`, so it does not parse this layout. The same applies to `to_date` with `yyyy-MM-dd`, which does not match the pattern of the data. Casting to timestamp has the same ISO expectation and also changes the type to a different one from the one requested.',
 				trap: 'Dates in non-ISO strings need to_date with an explicit format. A bare cast assumes yyyy-MM-dd.',
+				explanationEs:
+					'`to_date` con un formato que coincide con los datos (`dd/MM/yyyy`) convierte los strings en DATE. Un simple `cast("date")` espera la forma ISO `yyyy-MM-dd`, así que no interpreta este formato. Lo mismo ocurre con `to_date` y `yyyy-MM-dd`, que no coincide con el patrón de los datos. Convertir a timestamp espera también el formato ISO y además da un tipo distinto del que se pidió.',
+				trapEs: 'Las fechas en strings que no son ISO necesitan to_date con un formato explícito. Un cast simple asume yyyy-MM-dd.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/to_date'],
 			},
 			{
@@ -291,6 +324,9 @@ clean = (
 				explanation:
 					'`na.fill` first replaces the NULL quantities with 0 in rows 2 and 4. `dropna(subset=["name"])` removes row 2, whose name is NULL. The final filter removes row 3 because `trim("  ")` is an empty string. Rows 1 and 4 remain. `dropna` is limited to the `name` column, so row 4 is not dropped for its original NULL quantity, and a whitespace-only name is not NULL, so only the trim filter removes it.',
 				trap: 'Empty or blank strings are not NULL. dropna will not remove them; trim and filter will.',
+				explanationEs:
+					'`na.fill` reemplaza primero las cantidades NULL por 0 en las filas 2 y 4. `dropna(subset=["name"])` elimina la fila 2, cuyo nombre es NULL. El filtro final elimina la fila 3 porque `trim("  ")` es un string vacío. Quedan las filas 1 y 4. `dropna` se limita a la columna `name`, así que la fila 4 no se descarta por su cantidad NULL original, y un nombre con solo espacios no es NULL, así que solo lo elimina el filtro con trim.',
+				trapEs: 'Los strings vacíos o en blanco no son NULL. dropna no los elimina; trim más un filtro sí.',
 				docs: ['https://docs.databricks.com/aws/en/pyspark/'],
 			},
 			{
@@ -308,6 +344,9 @@ clean = (
 				explanation:
 					'Joining on a partial key matches every line of an order with every shipment of that order, which multiplies rows and inflates the sum. Joining on the full composite key restores one-to-one matching. A broadcast hint changes performance, not the result. A left join over the same incomplete key still produces the multiplied rows. `distinct()` on the joined rows can remove legitimate repeated values and does not correct the logic.',
 				trap: 'Inflated sums after a join usually mean a missing join key (fan-out). Join on all key columns.',
+				explanationEs:
+					'Unir por una clave parcial empareja cada línea de un pedido con cada envío de ese pedido, lo que multiplica las filas e infla la suma. Unir por la clave compuesta completa recupera la coincidencia uno a uno. Un broadcast hint cambia el rendimiento, no el resultado. Un left join sobre la misma clave incompleta sigue produciendo las filas multiplicadas. `distinct()` sobre las filas unidas puede eliminar valores repetidos legítimos y no corrige la lógica.',
+				trapEs: 'Unas sumas infladas después de un join suelen indicar que falta una clave (fan-out). Une por todas las columnas de la clave.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join'],
 			},
 			{
@@ -330,6 +369,9 @@ n_df = a.union(b).count()`,
 				explanation:
 					'SQL `UNION` removes duplicate rows, so the 30 shared rows count once and the result has 170 rows. The DataFrame `union` method behaves like SQL `UNION ALL`: it keeps every row, so it returns 200. The names are a classic trap, because the DataFrame API has no deduplicating union. `unionAll` is just an alias of `union`.',
 				trap: 'DataFrame union and unionAll never deduplicate. Only SQL UNION does.',
+				explanationEs:
+					'`UNION` en SQL elimina las filas duplicadas, así que las 30 filas compartidas cuentan una vez y el resultado tiene 170. El método `union` de DataFrame se comporta como `UNION ALL` en SQL: conserva todas las filas, así que devuelve 200. Los nombres son una trampa clásica, porque la API de DataFrame no tiene un union que elimine duplicados. `unionAll` es solo un alias de `union`.',
+				trapEs: 'union y unionAll de DataFrame nunca eliminan duplicados. Solo lo hace UNION de SQL.',
 				docs: [
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-setops',
 					'https://docs.databricks.com/aws/en/pyspark/',
@@ -356,6 +398,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				explanation:
 					'The second argument of `split` is a Java regular expression. A bare `|` is the alternation operator with two empty alternatives, so it matches between every character. Escaping it as `\\|` makes it a literal pipe. `withColumn` can create array columns, `F.lit` does not change how the pattern is interpreted, and casting to binary is unrelated.',
 				trap: 'split takes a regex. Escape special characters such as | and . to split on them literally.',
+				explanationEs:
+					'El segundo argumento de `split` es una expresión regular de Java. Un `|` sin escapar es el operador de alternancia con dos alternativas vacías, así que coincide entre todos los caracteres. Escaparlo como `\\|` lo convierte en una barra literal. `withColumn` sí puede crear columnas de tipo array, `F.lit` no cambia cómo se interpreta el patrón y convertir a binario no tiene relación.',
+				trapEs: 'split recibe una regex. Escapa los caracteres especiales como | y . para dividir por ellos de forma literal.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/split'],
 			},
 			{
@@ -373,6 +418,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				explanation:
 					'`approx_count_distinct` uses a probabilistic sketch with a bounded error (5% relative standard deviation by default), needs far less memory and shuffle than an exact distinct count, and fits a dashboard that tolerates small errors. `COUNT(visitor_id)` counts every non-null event, not unique visitors. `COUNT(DISTINCT ...)` and the subquery with `DISTINCT` are exact, which is more expensive on 5 billion rows.',
 				trap: 'When "approximate is fine" and the data is huge, approx_count_distinct beats an exact distinct count.',
+				explanationEs:
+					'`approx_count_distinct` usa un sketch probabilístico con error acotado (5% de desviación estándar relativa por defecto), necesita mucha menos memoria y shuffle que un conteo distinto exacto, y encaja en un dashboard que tolera errores pequeños. `COUNT(visitor_id)` cuenta todos los eventos no nulos, no los visitantes únicos. `COUNT(DISTINCT ...)` y la subconsulta con `DISTINCT` son exactos, lo que resulta más costoso con 5.000 millones de filas.',
+				trapEs: 'Cuando "aproximado está bien" y los datos son enormes, approx_count_distinct le gana a un conteo distinto exacto.',
 				docs: ['https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct'],
 			},
 			{
@@ -389,6 +437,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				answer: 1,
 				explanation: 'Tuning is a measure, change, re-measure loop: take a baseline in the Spark UI or query profile, modify one parameter so the effect can be attributed, run again and compare. A 1% sample produces much smaller shuffle partitions than the real data, so the value does not carry over. Changing memory and partitions together hides which one helped, and total duration alone does not show what happened to the tasks. Copying a setting from another job ignores the data volume and the plan of this job, and a successful run says nothing about performance.',
 				trap: 'Tune one parameter at a time and re-measure. A setting that helped another job is not evidence for yours.',
+				explanationEs:
+					'Hacer tuning es un ciclo de medir, cambiar y volver a medir: toma una línea base en la Spark UI o el query profile, modifica un solo parámetro para poder atribuirle el efecto, ejecuta otra vez y compara. Una muestra del 1% produce shuffle partitions mucho más pequeñas que los datos reales, así que el valor no se puede trasladar. Cambiar memoria y particiones a la vez oculta cuál ayudó, y la duración total por sí sola no muestra qué pasó con las tareas. Copiar un ajuste de otro job ignora el volumen de datos y el plan de este, y que una ejecución termine bien no dice nada sobre el rendimiento.',
+				trapEs: 'Ajusta un parámetro a la vez y vuelve a medir. Que un ajuste ayudara a otro job no es evidencia para el tuyo.',
 				docs: [
 					'https://docs.databricks.com/aws/en/optimizations/aqe',
 					'https://docs.databricks.com/aws/en/spark/conf',
@@ -409,6 +460,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				explanation:
 					'A view stores only the query and evaluates it when it is read, so it always shows current data, uses no extra storage and has nothing to refresh. A materialized view stores results and can be up to one refresh interval stale. A streaming table keeps its own copy and is designed for incremental append processing. A CTAS table is a one-time snapshot that goes stale as soon as silver changes.',
 				trap: 'Always current, no storage, no refresh: that is a view. Precomputed and scheduled is a materialized view.',
+				explanationEs:
+					'Una vista guarda solo la consulta y la evalúa al leerla, así que siempre muestra datos actuales, no usa almacenamiento adicional y no hay nada que actualizar. Una materialized view guarda resultados y puede estar desactualizada hasta un intervalo de actualización. Una streaming table mantiene su propia copia y está diseñada para procesar de forma incremental datos que se agregan. Una tabla CTAS es una foto única que queda desactualizada en cuanto cambia silver.',
+				trapEs: 'Siempre actual, sin almacenamiento y sin actualizaciones: eso es una vista. Precalculada y programada es una materialized view.',
 				docs: [
 					'https://docs.databricks.com/aws/en/views/',
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-view',
@@ -429,6 +483,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				explanation:
 					'A streaming table over `STREAM read_files(...)` tracks which files were already processed and handles only new ones on each refresh. The other options read the whole folder every time: a view recomputes on every query, a materialized view is a precomputed query result that is not an append-only ingestion engine, and `CREATE OR REPLACE TABLE ... AS SELECT` rewrites the table and rereads all history on each run.',
 				trap: 'Incremental ingestion of new data is a streaming table with STREAM. Batch SELECT forms reread everything.',
+				explanationEs:
+					'Una streaming table sobre `STREAM read_files(...)` lleva registro de los archivos ya procesados y trata solo los nuevos en cada actualización. Las demás opciones leen toda la carpeta cada vez: una vista recalcula en cada consulta, una materialized view es el resultado precalculado de una consulta y no un motor de ingesta append-only, y `CREATE OR REPLACE TABLE ... AS SELECT` reescribe la tabla y vuelve a leer todo el historial en cada ejecución.',
+				trapEs: 'La ingesta incremental de datos nuevos es una streaming table con STREAM. Las formas con SELECT batch vuelven a leer todo.',
 				docs: [
 					'https://docs.databricks.com/aws/en/ldp/streaming-tables',
 					'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-streaming-table',
@@ -449,6 +506,9 @@ df = df.withColumn("tag_array", F.split("tags", "|"))`,
 				explanation:
 					'Discarding rows is `expect_or_drop`, keeping invalid rows while counting them is the default `expect` (warn), and stopping the update is `expect_or_fail`. The correct mapping is therefore drop for `user_id`, warn for `email` and fail for `age`. The other options swap at least one action: one would fail the update on NULL ids, another would drop the emails that must be kept, and another would only warn on negative ages instead of stopping.',
 				trap: 'expect = warn (keep and count), expect_or_drop = discard, expect_or_fail = stop the update.',
+				explanationEs:
+					'Descartar filas es `expect_or_drop`, conservar las filas inválidas y contarlas es el `expect` por defecto (warn), y detener la actualización es `expect_or_fail`. Por eso lo correcto es drop para `user_id`, warn para `email` y fail para `age`. Las demás opciones cambian al menos una acción: una haría fallar la actualización con los id NULL, otra descartaría los correos que se deben conservar y otra solo avisaría con las edades negativas en lugar de detenerse.',
+				trapEs: 'expect = warn (conserva y cuenta), expect_or_drop = descarta, expect_or_fail = detiene la actualización.',
 				docs: ['https://docs.databricks.com/aws/en/ldp/expectations'],
 			},
 		],

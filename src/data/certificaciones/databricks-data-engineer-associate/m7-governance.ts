@@ -36,6 +36,9 @@ export const m7: QuestionRound[] = [
 				explanation:
 					'Dropping a managed table removes its metadata and, eventually, its data, but Unity Catalog keeps dropped managed tables recoverable with UNDROP for a retention window (7 days by default). RESTORE and time travel need the table to exist. Re-registering with LOCATION is the pattern for external tables, and the managed storage path is not something you point to yourself.',
 				trap: 'Managed DROP is not instantly permanent. UNDROP is the answer inside the retention window; RESTORE only works on a table that still exists.',
+				explanationEs:
+					'Borrar una tabla administrada elimina sus metadatos y, con el tiempo, sus datos, pero Unity Catalog permite recuperarla con UNDROP durante una ventana de retención (7 días por defecto). RESTORE y time travel necesitan que la tabla exista. Volver a registrarla con LOCATION es el patrón de las tablas externas, y la ruta de almacenamiento administrado no es algo a lo que apuntes por tu cuenta.',
+				trapEs: 'El DROP de una tabla administrada no es permanente al instante. UNDROP es la respuesta dentro de la ventana de retención; RESTORE solo funciona con una tabla que todavía existe.',
 				docs: [U_UNDROP, U_MANAGED],
 			},
 			{
@@ -53,6 +56,9 @@ export const m7: QuestionRound[] = [
 				explanation:
 					'There is no in-place conversion from managed to external. The supported conversion is external to managed with SET MANAGED. To end up with an external table you create it in an external location and copy the data with CTAS. UNSET MANAGED is only the rollback of a previous SET MANAGED within 14 days, `SET EXTERNAL` applies only to foreign tables, and no table property changes the type.',
 				trap: 'Only external to managed can be converted. UNSET MANAGED is a rollback, not a managed to external conversion.',
+				explanationEs:
+					'No existe una conversión directa de administrada a externa. La conversión compatible es de externa a administrada con SET MANAGED. Para terminar con una tabla externa, la creas en una ubicación externa y copias los datos con CTAS. UNSET MANAGED es solo la reversión de un SET MANAGED anterior dentro de 14 días, `SET EXTERNAL` se aplica solo a foreign tables, y ninguna propiedad de la tabla cambia su tipo.',
+				trapEs: 'Solo se puede convertir de externa a administrada. UNSET MANAGED es una reversión, no una conversión de administrada a externa.',
 				docs: [U_CONVERT, U_EXTERNAL],
 			},
 			{
@@ -81,6 +87,9 @@ SHOW GRANTS ON TABLE main.sales.orders;
 				explanation:
 					'Reading a table needs USE CATALOG on the catalog, USE SCHEMA on the schema and SELECT on the table. The group already has the first and the last, so USE SCHEMA is what is missing. MANAGE lets you grant and revoke but does not add the missing USE privilege. BROWSE only exposes metadata. ALL PRIVILEGES on the table does not include USE SCHEMA, which belongs to the schema.',
 				trap: 'A SELECT grant alone is never enough. Check the three levels: USE CATALOG, USE SCHEMA, SELECT.',
+				explanationEs:
+					'Leer una tabla necesita USE CATALOG en el catálogo, USE SCHEMA en el esquema y SELECT en la tabla. El grupo ya tiene el primero y el último, así que falta USE SCHEMA. MANAGE permite otorgar y revocar, pero no agrega el privilegio USE que falta. BROWSE solo expone metadatos. ALL PRIVILEGES sobre la tabla no incluye USE SCHEMA, que pertenece al esquema.',
+				trapEs: 'Un GRANT de SELECT por sí solo nunca basta. Revisa los tres niveles: USE CATALOG, USE SCHEMA, SELECT.',
 				docs: [U_PRIV],
 			},
 			{
@@ -98,6 +107,9 @@ SHOW GRANTS ON TABLE main.sales.orders;
 				explanation:
 					'Privileges inherit downward, so SELECT granted on the schema covers current and future tables, while USE CATALOG and USE SCHEMA complete the path. That is read-only and does not give MODIFY or MANAGE. ALL PRIVILEGES on the catalog grants far more than reading. Per-table grants break for new tables. MANAGE controls permissions but does not by itself give permission to read data.',
 				trap: 'Grant at the level where inheritance fits the need, and remember MANAGE is not a read privilege.',
+				explanationEs:
+					'Los privilegios se heredan hacia abajo, así que SELECT otorgado en el esquema cubre las tablas actuales y futuras, mientras que USE CATALOG y USE SCHEMA completan el camino. Eso es solo lectura y no da MODIFY ni MANAGE. ALL PRIVILEGES sobre el catálogo otorga mucho más que leer. Los permisos tabla por tabla no cubren las tablas nuevas. MANAGE controla los permisos, pero por sí solo no permite leer datos.',
+				trapEs: 'Otorga en el nivel donde la herencia se ajusta a la necesidad, y recuerda que MANAGE no es un privilegio de lectura.',
 				docs: [U_PRIV],
 			},
 			{
@@ -115,6 +127,9 @@ SHOW GRANTS ON TABLE main.sales.orders;
 				explanation:
 					'A column mask is a SQL function attached to the column that returns either the real value or a masked value depending on who queries, and it applies to every access path to the table. Unity Catalog has no column-level DENY. Revoking SELECT removes all access to the table, not just one column. A row filter removes rows and cannot return NULL for a single column.',
 				trap: '“DENY on the column” does not exist in Unity Catalog. Column visibility by group is a column mask.',
+				explanationEs:
+					'Una column mask es una función SQL asociada a la columna que devuelve el valor real o uno enmascarado según quién consulta, y se aplica a todas las vías de acceso a la tabla. Unity Catalog no tiene DENY a nivel de columna. Revocar SELECT quita todo el acceso a la tabla, no solo a una columna. Un row filter elimina filas y no puede devolver NULL en una sola columna.',
+				trapEs: '“DENY en la columna” no existe en Unity Catalog. La visibilidad de una columna por grupo es una column mask.',
 				docs: [U_FILTERS],
 			},
 			{
@@ -140,6 +155,9 @@ SET ROW FILTER main.gov.us_filter ON (region);`,
 				explanation:
 					'The filter function is evaluated for every query on the table. For a user outside `admin` it returns `region = \'US\'`, so only the 100 US rows are visible, and aggregates such as count(*) run on the filtered rows. Admin members would see all 160. Filters do not depend on which columns are selected.',
 				trap: 'A row filter shapes the data before any aggregate. Users never see a count of rows they cannot see.',
+				explanationEs:
+					'La función del filtro se evalúa en cada consulta a la tabla. Para un usuario fuera de `admin` devuelve `region = \'US\'`, así que solo son visibles las 100 filas de US, y las agregaciones como count(*) se calculan sobre las filas filtradas. Los miembros de admin verían las 160. Los filtros no dependen de qué columnas se seleccionen.',
+				trapEs: 'Un row filter se aplica a los datos antes de cualquier agregación. Los usuarios nunca ven un conteo de filas que no pueden ver.',
 				docs: [U_FILTERS],
 			},
 			{
@@ -157,6 +175,9 @@ SET ROW FILTER main.gov.us_filter ON (region);`,
 				explanation:
 					'ABAC policies are defined once on a catalog, schema or table and apply to every table in that scope whose columns match the governed tag, including tables created later. Per-table masks and per-table views need manual work for each of the 300 tables and for each new one. A row filter removes rows, not column values, and filters are not set at catalog level without a policy.',
 				trap: 'When the scenario stresses many tables and future tables with a shared tag, the answer is an ABAC policy, not per-table masks.',
+				explanationEs:
+					'Las políticas ABAC se definen una vez en un catálogo, esquema o tabla y se aplican a todas las tablas de ese alcance cuyas columnas coincidan con el governed tag, incluidas las que se creen después. Las máscaras y las vistas por tabla exigen trabajo manual en cada una de las 300 tablas y en cada tabla nueva. Un row filter elimina filas, no valores de columnas, y los filtros no se definen a nivel de catálogo sin una política.',
+				trapEs: 'Cuando el escenario insiste en muchas tablas y tablas futuras con un tag compartido, la respuesta es una política ABAC, no máscaras por tabla.',
 				docs: [U_ABAC, U_POLICIES],
 			},
 		],
@@ -179,6 +200,9 @@ SET ROW FILTER main.gov.us_filter ON (region);`,
 				explanation:
 					'Dropping an external table removes only its metadata. The files stay at the location, so creating a table over the same LOCATION registers them again with no copy. Time travel needs an existing table. Data deletion after a retention window is a managed-table behavior. The external location is not affected by dropping a table.',
 				trap: 'External DROP removes metadata only; managed DROP removes data too.',
+				explanationEs:
+					'Borrar una tabla externa elimina solo sus metadatos. Los archivos siguen en la ubicación, así que crear una tabla sobre el mismo LOCATION los registra de nuevo sin copiar nada. Time travel necesita una tabla existente. Eliminar los datos después de una ventana de retención es un comportamiento de las tablas administradas. Borrar una tabla no afecta la external location.',
+				trapEs: 'El DROP de una tabla externa elimina solo los metadatos; el de una administrada elimina también los datos.',
 				docs: [U_EXTERNAL],
 			},
 			{
@@ -196,6 +220,9 @@ SET ROW FILTER main.gov.us_filter ON (region);`,
 				explanation:
 					'After SET MANAGED, Databricks keeps the conversion reversible for 14 days and UNSET MANAGED returns the table to external. The ten days fall inside that window. RESTORE rewinds table data, not the table type, and there is no SET EXTERNAL LOCATION command for this.',
 				trap: 'UNSET MANAGED is the 14-day rollback of SET MANAGED.',
+				explanationEs:
+					'Después de SET MANAGED, Databricks mantiene la conversión reversible durante 14 días, y UNSET MANAGED devuelve la tabla a externa. Los diez días caen dentro de esa ventana. RESTORE retrocede los datos de la tabla, no su tipo, y no existe un comando SET EXTERNAL LOCATION para esto.',
+				trapEs: 'UNSET MANAGED es la reversión de SET MANAGED dentro de 14 días.',
 				docs: [U_CONVERT],
 			},
 			{
@@ -213,6 +240,9 @@ SET ROW FILTER main.gov.us_filter ON (region);`,
 				explanation:
 					'MANAGE lets a principal grant and revoke privileges, transfer ownership and drop the object, but it does not grant read access to the data. ALL PRIVILEGES does include data privileges such as SELECT and, in addition, does not include MANAGE. BROWSE only exposes metadata and cannot grant anything. Granting SELECT would let the steward read the data.',
 				trap: 'MANAGE administers access; it does not read data. ALL PRIVILEGES does not even include MANAGE.',
+				explanationEs:
+					'MANAGE permite otorgar y revocar privilegios, transferir la propiedad y borrar el objeto, pero no da acceso de lectura a los datos. ALL PRIVILEGES sí incluye privilegios sobre los datos, como SELECT, y además no incluye MANAGE. BROWSE solo expone metadatos y no puede otorgar nada. Otorgar SELECT permitiría que el data steward leyera los datos.',
+				trapEs: 'MANAGE administra el acceso; no lee datos. ALL PRIVILEGES ni siquiera incluye MANAGE.',
 				docs: [U_PRIV],
 			},
 			{
@@ -237,6 +267,9 @@ REVOKE SELECT ON TABLE main.sales.orders FROM contractors;`,
 				explanation:
 					'Privileges inherit downward. REVOKE removes only the privilege that was granted at that exact object, and the table had no direct grant. The SELECT granted on the catalog still applies. Unity Catalog has no DENY that a revoke could imitate. To remove access you must revoke at the level where the privilege was granted, or grant at a narrower level in the first place.',
 				trap: 'REVOKE is not DENY. It removes only the grant made at that level.',
+				explanationEs:
+					'Los privilegios se heredan hacia abajo. REVOKE quita solo el privilegio otorgado en ese objeto exacto, y la tabla no tenía ningún permiso directo. El SELECT otorgado en el catálogo sigue vigente. Unity Catalog no tiene un DENY que un REVOKE pudiera imitar. Para quitar el acceso debes revocar en el nivel donde se otorgó el privilegio, u otorgarlo desde el principio en un nivel más específico.',
+				trapEs: 'REVOKE no es DENY. Quita solo el permiso otorgado en ese nivel.',
 				docs: [U_PRIV],
 			},
 			{
@@ -254,6 +287,9 @@ REVOKE SELECT ON TABLE main.sales.orders FROM contractors;`,
 				explanation:
 					'`is_account_group_member()` evaluates membership in account-level groups and is the recommended function for Unity Catalog policies, so results are the same in every workspace attached to the metastore. `is_member()` evaluates workspace-level groups, which is the legacy approach and gives different answers where the group is not defined the same way. DENY on a column does not exist, and moving the table does not fix the rule.',
 				trap: 'In Unity Catalog masks and filters, use is_account_group_member, not is_member.',
+				explanationEs:
+					'`is_account_group_member()` evalúa la pertenencia a grupos a nivel de cuenta y es la función recomendada para las políticas de Unity Catalog, así que los resultados son iguales en todos los workspaces conectados al metastore. `is_member()` evalúa grupos a nivel de workspace, que es el enfoque legacy y da respuestas distintas donde el grupo no está definido igual. DENY en una columna no existe, y mover la tabla no corrige la regla.',
+				trapEs: 'En las máscaras y los filtros de Unity Catalog usa is_account_group_member, no is_member.',
 				docs: [U_FILTERS],
 			},
 			{
@@ -281,6 +317,9 @@ ON COLUMN e;`,
 				explanation:
 					'An ABAC policy is evaluated against the scope it is attached to, here the schema `prod.customers`, and applies to any table whose column matches the tag condition, including tables created afterwards. Principals in `us_analysts` get the mask; `admins` are excluded. The policy does not need table-level masks (and a conflicting per-table mask with a different function would actually cause an access error).',
 				trap: 'The tag is the hook. Any column carrying it in scope is covered, today or in the future.',
+				explanationEs:
+					'Una política ABAC se evalúa en el alcance al que está asociada, aquí el esquema `prod.customers`, y se aplica a cualquier tabla cuya columna cumpla la condición del tag, incluidas las que se creen después. Los miembros de `us_analysts` reciben la máscara; `admins` queda excluido. La política no necesita máscaras a nivel de tabla (y una máscara por tabla en conflicto, con otra función, causaría un error de acceso).',
+				trapEs: 'El tag es el enganche. Toda columna que lo lleve dentro del alcance queda cubierta, hoy o en el futuro.',
 				docs: [U_POLICIES, U_ABAC],
 			},
 			{
@@ -298,6 +337,9 @@ ON COLUMN e;`,
 				explanation:
 					'To create a policy you need MANAGE (or ownership) on the securable where the policy is attached, here the schema, and EXECUTE on the UDF the policy uses. Owning one table in the schema is not enough for a schema-level policy. `USE SCHEMA` and `APPLY TAG` do not allow creating policies, and policies can be defined at catalog, schema or table level, not only at the metastore.',
 				trap: 'Policy creation is governed by MANAGE on the scope plus EXECUTE on the function, not by owning one table.',
+				explanationEs:
+					'Para crear una política necesitas MANAGE (o la propiedad) sobre el objeto al que se asocia, aquí el esquema, y EXECUTE sobre la UDF que usa la política. Ser propietario de una tabla del esquema no basta para una política a nivel de esquema. `USE SCHEMA` y `APPLY TAG` no permiten crear políticas, y estas se pueden definir a nivel de catálogo, esquema o tabla, no solo en el metastore.',
+				trapEs: 'Crear una política depende de MANAGE sobre el alcance más EXECUTE sobre la función, no de ser propietario de una tabla.',
 				docs: [U_POLICIES],
 			},
 		],

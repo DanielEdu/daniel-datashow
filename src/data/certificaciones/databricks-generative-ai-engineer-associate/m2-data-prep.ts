@@ -41,6 +41,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'Header-based splitting respects the structure (one procedure per chunk) and the second, recursive split keeps the few long sections inside the 512-token window, with overlap and the heading preserving context. A whole document or 1,500-token chunks exceed the window, so the text beyond it is not represented in the embedding. One chunk per sentence fits, but it destroys the context of each procedure.',
 				trap: 'Check the embedding window first: any chunk above it loses content.',
+				explanationEs:
+					'Dividir por encabezados respeta la estructura (un procedimiento por chunk) y la segunda división, recursiva, mantiene las pocas secciones largas dentro de la ventana de 512 tokens, mientras el overlap y el encabezado conservan el contexto. Un documento completo o chunks de 1.500 tokens superan la ventana, así que el texto que queda fuera no se representa en el embedding. Un chunk por oración cabe, pero destruye el contexto de cada procedimiento.',
+				trapEs: 'Revisa primero la ventana del modelo de embeddings: todo chunk que la supere pierde contenido.',
 				docs: [D_PIPELINE, D_MODELS],
 			},
 			{
@@ -59,6 +62,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'`ai_parse_document` labels each element with a type, so page furniture can be removed before chunking. Near-duplicates can be found with locality-sensitive hashing such as MinHash, keeping the authoritative version. Retrieving more chunks or using a larger context window only sends more of the same noise to the model, and more overlap repeats the headers even more.',
 				trap: 'Noise is removed in the data pipeline; retrieval and model settings only move it around.',
+				explanationEs:
+					'`ai_parse_document` etiqueta cada elemento con un tipo, así que se pueden quitar los encabezados, pies y números de página antes del chunking. Los documentos casi duplicados se detectan con locality-sensitive hashing, como MinHash, y se conserva la versión oficial. Recuperar más chunks o usar una ventana de contexto más grande solo le envía al modelo más del mismo ruido, y más overlap repite aún más los encabezados.',
+				trapEs: 'El ruido se elimina en el pipeline de datos; los ajustes de recuperación y del modelo solo lo mueven de lugar.',
 				docs: [D_PARSE, D_PIPELINE],
 			},
 			{
@@ -71,6 +77,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'BeautifulSoup parses HTML, so the engineer can select the article element and discard navigation and script tags. `pytesseract` is OCR for images, `pypdf` reads PDF files and `python-docx` reads Word files; none of them parses HTML. The managed function `ai_parse_document` does not list HTML among its supported formats either.',
 				trap: 'Choose by file format: HTML → BeautifulSoup, images → OCR, PDF → pypdf, Word → python-docx.',
+				explanationEs:
+					'BeautifulSoup procesa HTML, así que el ingeniero puede seleccionar el elemento del artículo y descartar la navegación y las etiquetas de script. `pytesseract` es OCR para imágenes, `pypdf` lee archivos PDF y `python-docx` lee archivos de Word; ninguno procesa HTML. La función administrada `ai_parse_document` tampoco incluye HTML entre sus formatos admitidos.',
+				trapEs: 'Elige según el formato del archivo: HTML → BeautifulSoup, imágenes → OCR, PDF → pypdf, Word → python-docx.',
 				docs: [D_PIPELINE, D_PARSE],
 			},
 			{
@@ -88,6 +97,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'A Delta Sync index reads from a table in Unity Catalog, needs a primary key and, on standard endpoints, relies on the change data feed to process only what changed (tables with row tracking get it automatically). A volume with Parquet files is not an index source. A Direct Vector Access index is maintained by the application through the SDK or REST API, not with `saveAsTable`, and does not sync from a table. An in-memory DataFrame cannot be a source, and a primary key is required.',
 				trap: 'Order: chunk ID → Delta table in UC → change data feed → endpoint and Delta Sync index.',
+				explanationEs:
+					'Un Delta Sync index lee de una tabla de Unity Catalog, necesita una clave primaria y, en endpoints estándar, usa el change data feed para procesar solo lo que cambió (las tablas con row tracking lo obtienen automáticamente). Un volumen con archivos Parquet no sirve como fuente del índice. Un Direct Vector Access index lo mantiene la aplicación con el SDK o la REST API, no con `saveAsTable`, y no se sincroniza desde una tabla. Un DataFrame en memoria no puede ser la fuente, y la clave primaria es obligatoria.',
+				trapEs: 'Orden: ID del chunk → tabla Delta en UC → change data feed → endpoint y Delta Sync index.',
 				docs: [D_CREATE_INDEX, D_CDF],
 			},
 			{
@@ -100,6 +112,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'`RetrievalSufficiency` compares the retrieved context with the ground truth and checks that it contains what is needed, so it requires expectations. `RetrievalGroundedness` checks that the response is supported by whatever was retrieved, even if something is missing. `RelevanceToQuery` judges whether the response addresses the question. `Safety` looks for harmful content.',
 				trap: 'Sufficiency = did we retrieve everything (needs ground truth). Groundedness = did the model stick to what was retrieved.',
+				explanationEs:
+					'`RetrievalSufficiency` compara el contexto recuperado con el ground truth y comprueba que contenga lo necesario, por eso requiere expectations. `RetrievalGroundedness` comprueba que la respuesta esté respaldada por lo que se recuperó, aunque falte algo. `RelevanceToQuery` evalúa si la respuesta atiende la pregunta. `Safety` busca contenido dañino.',
+				trapEs: 'Sufficiency = ¿recuperamos todo? (necesita ground truth). Groundedness = ¿el modelo se ciñó a lo recuperado?',
 				docs: [D_JUDGES],
 			},
 			{
@@ -117,6 +132,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'Reranking is a second pass that scores each candidate against the query with a more precise model, which moves the right chunk into the few that reach the LLM, at a small latency cost. Sending 50 chunks raises cost and latency and adds distracting context. More overlap does not change how candidates are ordered. A storage-optimized endpoint is about capacity and cost, adds latency and does not improve ranking.',
 				trap: 'Right document retrieved but ranked too low: rerank. Right document never retrieved: fix recall (chunking, hybrid search, filters).',
+				explanationEs:
+					'El reranking es una segunda pasada que puntúa cada candidato frente a la consulta con un modelo más preciso, y así el chunk correcto entra en los pocos que llegan al LLM, con un pequeño costo de latencia. Enviar 50 chunks sube el costo y la latencia y agrega contexto que distrae. Más overlap no cambia el orden de los candidatos. Un endpoint storage-optimized tiene que ver con capacidad y costo, agrega latencia y no mejora el ranking.',
+				trapEs: 'Documento correcto recuperado pero muy abajo: rerank. Documento correcto que nunca se recupera: mejora el recall (chunking, búsqueda híbrida, filtros).',
 				docs: [D_QUERY, D_QUALITY],
 			},
 		],
@@ -140,6 +158,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'The corpus must contain the authoritative, current knowledge that the expected questions need: service manuals for repairs and the warranty terms in force. Brochures add text that does not answer either kind of question. Unapproved drafts and manuals of unsupported products can be retrieved and produce confident but wrong answers.',
 				trap: 'More documents is not better: keep what is relevant, current and approved.',
+				explanationEs:
+					'El corpus debe contener el conocimiento oficial y vigente que necesitan las preguntas esperadas: manuales de servicio para las reparaciones y los términos de garantía en vigor. Los folletos agregan texto que no responde ninguno de los dos tipos de pregunta. Los borradores sin aprobar y los manuales de productos sin soporte pueden recuperarse y producir respuestas seguras pero equivocadas.',
+				trapEs: 'Más documentos no es mejor: conserva lo relevante, vigente y aprobado.',
 				docs: [D_PIPELINE],
 			},
 			{
@@ -157,6 +178,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'Parent-child (small-to-big) retrieval searches over small, precise units and hands the model the bigger section they belong to. Smaller chunks lose even more context, and there is no guarantee the neighbours are retrieved. Semantic chunking improves boundaries, but the unit that is matched is still the only unit returned. Keyword search changes how matching works, not how much context comes back.',
 				trap: '"Search small, return big" is parent-child retrieval.',
+				explanationEs:
+					'La recuperación parent-child (small-to-big) busca sobre unidades pequeñas y precisas y le entrega al modelo la sección más grande a la que pertenecen. Los chunks más pequeños pierden todavía más contexto, y nada garantiza que se recuperen los vecinos. El semantic chunking mejora los límites, pero lo que se devuelve sigue siendo solo la unidad que coincidió. La búsqueda por palabras clave cambia cómo se hace la coincidencia, no cuánto contexto regresa.',
+				trapEs: '"Buscar en pequeño, devolver en grande" es recuperación parent-child.',
 				docs: [D_QUALITY],
 			},
 			{
@@ -174,6 +198,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'Contextual enrichment puts the missing information inside the text that is embedded, and metadata columns let the query filter to the right company and year. `ai_prep_search` can generate this context-enriched text. More overlap still may not include the company name and multiplies records. Fewer dimensions do not add information. One giant document removes the boundaries between reports.',
 				trap: 'A chunk must make sense on its own: add title, section and filterable metadata.',
+				explanationEs:
+					'El enriquecimiento contextual pone la información que falta dentro del texto que se convierte en embedding, y las columnas de metadatos permiten que la consulta filtre por la empresa y el año correctos. `ai_prep_search` puede generar este texto enriquecido con contexto. Más overlap puede seguir sin incluir el nombre de la empresa y multiplica los registros. Menos dimensiones no agregan información. Un único documento gigante elimina los límites entre informes.',
+				trapEs: 'Un chunk debe entenderse por sí solo: agrega título, sección y metadatos filtrables.',
 				docs: [D_QUALITY, D_PREP],
 			},
 			{
@@ -186,6 +213,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'The space left for context is 8,000 − 1,500 − 1,000 = 5,500 tokens, or 550 per chunk. 512 is the largest option under that limit (5,120 tokens in total). 256 also fits but is not the largest. 800 tokens need 8,000 tokens of context and 1,024 need 10,240, both far above the 5,500 available.',
 				trap: 'Context budget = window − instructions − question − reserved output, then divide by the number of chunks.',
+				explanationEs:
+					'El espacio que queda para el contexto es 8.000 − 1.500 − 1.000 = 5.500 tokens, es decir, 550 por chunk. 512 es la opción más grande por debajo de ese límite (5.120 tokens en total). 256 también cabe, pero no es la más grande. Con 800 tokens se necesitan 8.000 tokens de contexto y con 1.024 se necesitan 10.240, ambos muy por encima de los 5.500 disponibles.',
+				trapEs: 'Presupuesto de contexto = ventana − instrucciones − pregunta − salida reservada; luego divide entre el número de chunks.',
 				docs: [D_QUALITY],
 			},
 			{
@@ -198,6 +228,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'Recall@k is the fraction of the known relevant documents that appear in the top k, which is what "do not miss any clause" means. Precision@k measures how clean the top k is, which matters less here. MRR only looks at the position of the first relevant result, so other missed clauses do not count. Time to first token is a latency metric.',
 				trap: 'Cannot miss anything: recall. No junk at the top: precision. First good hit matters: MRR.',
+				explanationEs:
+					'Recall@k es la fracción de los documentos relevantes conocidos que aparece en los primeros k resultados, que es lo que significa "no omitir ninguna cláusula". Precision@k mide qué tan limpios están los primeros k resultados, algo menos importante aquí. MRR solo mira la posición del primer resultado relevante, así que no cuenta las demás cláusulas omitidas. Time to first token es una métrica de latencia.',
+				trapEs: 'No se puede omitir nada: recall. Sin basura en los primeros resultados: precision. Importa el primer acierto: MRR.',
 				docs: [D_QUALITY, D_QUALITY_EVAL],
 			},
 			{
@@ -215,6 +248,9 @@ export const m2: QuestionRound[] = [
 				explanation:
 					'`ai_parse_document` is a managed function that handles PDFs and images, detects layout and returns tables as structured elements, and it runs over a binary column at scale. `pypdf` extracts the text layer of a PDF, so scanned pages come back empty and table structure is lost. BeautifulSoup parses HTML and `python-docx` reads Word files, neither of which is the format here.',
 				trap: 'Scans plus tables plus scale: ai_parse_document. A plain text-based PDF: a light library is enough.',
+				explanationEs:
+					'`ai_parse_document` es una función administrada que procesa PDF e imágenes, detecta el layout y devuelve las tablas como elementos estructurados, y se ejecuta a escala sobre una columna binaria. `pypdf` extrae la capa de texto de un PDF, así que las páginas escaneadas salen vacías y se pierde la estructura de las tablas. BeautifulSoup procesa HTML y `python-docx` lee archivos de Word, y ninguno de los dos es el formato de este caso.',
+				trapEs: 'Escaneos, tablas y escala: ai_parse_document. Para un PDF simple con texto basta una librería ligera.',
 				docs: [D_PARSE, D_BINARY],
 			},
 		],

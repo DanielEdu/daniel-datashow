@@ -19,6 +19,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'All done runs the task after every dependency has finished, whatever the outcome, which is what a cleanup step needs. All succeeded (the default) and None failed would mark the task Upstream failed when a load fails, so the lock would stay held. At least one failed would skip the task (Excluded) on a fully successful run, so the lock would be released only on failures.',
 				trap: 'Cleanup that must always run is All done. At least one failed is for alerts that fire only on failure.',
+				explanationEs:
+					'All done ejecuta la tarea cuando todas sus dependencias han terminado, sea cual sea el resultado, que es lo que necesita un paso de limpieza. All succeeded (por defecto) y None failed marcarían la tarea como Upstream failed cuando falla una carga, y el bloqueo quedaría sin liberar. At least one failed omitiría la tarea (Excluded) en una ejecución totalmente exitosa, así que el bloqueo solo se liberaría cuando hay fallas.',
+				trapEs: 'La limpieza que siempre debe ejecutarse es All done. At least one failed es para alertas que se disparan solo cuando algo falla.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/run-if'],
 			},
 			{
@@ -53,6 +56,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'`transform` uses the default Run if (All succeeded), so it is marked Upstream failed and does not run. A task marked Upstream failed counts as failed for its dependents, so `alert_on_failure` (At least one failed) is satisfied and runs. `cleanup` (All done) always runs once its dependency has finished. Only a Run if of All succeeded, At least one succeeded or None failed produces Upstream failed when unmet, and the failure-based conditions produce Excluded instead.',
 				trap: 'Upstream failed counts as failed downstream, while Excluded counts as successful.',
+				explanationEs:
+					'`transform` usa el Run if por defecto (All succeeded), así que se marca como Upstream failed y no se ejecuta. Una tarea marcada como Upstream failed cuenta como fallida para las que dependen de ella, así que `alert_on_failure` (At least one failed) se cumple y se ejecuta. `cleanup` (All done) siempre se ejecuta cuando termina su dependencia. Solo un Run if de All succeeded, At least one succeeded o None failed produce Upstream failed cuando no se cumple; las condiciones basadas en fallas producen Excluded.',
+				trapEs: 'Upstream failed cuenta como falla para las tareas siguientes, mientras que Excluded cuenta como éxito.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/run-if'],
 			},
 			{
@@ -70,6 +76,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Task values pass small JSON values between tasks of the same run, and the dynamic value reference `{{tasks.ingest.values.row_count}}` can be used as an operand of an If/else condition task. `transform` then depends on the true outcome. Widgets are parameters that are set per task, not outputs. Tasks run in separate contexts, so Python globals do not cross tasks. For each iterates over an array, it does not branch.',
 				trap: 'Data between tasks travels as task values or parameters, never through notebook state.',
+				explanationEs:
+					'Los task values pasan valores JSON pequeños entre tareas de la misma ejecución, y la referencia dinámica `{{tasks.ingest.values.row_count}}` se puede usar como operando de una tarea de condición If/else. Después, `transform` depende del resultado verdadero. Los widgets son parámetros que se definen por tarea, no salidas. Las tareas corren en contextos separados, así que las variables globales de Python no pasan de una a otra. For each itera sobre un array, no crea ramas.',
+				trapEs: 'Los datos entre tareas viajan como task values o parámetros, nunca por el estado del notebook.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/task-values', 'https://docs.databricks.com/aws/en/jobs/tasks/if-else'],
 			},
 			{
@@ -87,6 +96,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Wait after last change delays the run until no new file has arrived for the configured time, and each new file resets the timer, so a whole batch is processed in one run. A scheduled trigger every minute would still split the batch and run when nothing arrived. More concurrency multiplies the number of small runs. A continuous trigger keeps a run active permanently and costs compute between batches.',
 				trap: 'Many small runs from a data-driven trigger are fixed with the trigger options (wait after last change, minimum time between triggers), not by changing the trigger type.',
+				explanationEs:
+					'Wait after last change retrasa la ejecución hasta que no llegue ningún archivo nuevo durante el tiempo configurado, y cada archivo nuevo reinicia el temporizador, así que un lote completo se procesa en una sola ejecución. Un trigger programado cada minuto seguiría partiendo el lote y se ejecutaría aunque no llegara nada. Más concurrencia multiplica las ejecuciones pequeñas. Un trigger continuo mantiene una ejecución activa de forma permanente y gasta cómputo entre lotes.',
+				trapEs: 'Muchas ejecuciones pequeñas de un trigger basado en datos se corrigen con sus opciones (wait after last change, tiempo mínimo entre triggers), no cambiando el tipo de trigger.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/file-arrival-triggers'],
 			},
 			{
@@ -104,6 +116,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'A table update trigger reacts to updates of Unity Catalog tables, and the All tables are updated option waits until every monitored table has been updated. Any table is updated would start a run as soon as the first table changes, with the second one stale. A fixed schedule breaks whenever a pipeline is late and wastes time when they are early. File arrival watches a storage path for files, not the completion of table updates.',
 				trap: 'Two prerequisites mean All; independent sources that each justify a run mean Any.',
+				explanationEs:
+					'Un trigger de table update reacciona a las actualizaciones de tablas de Unity Catalog, y la opción All tables are updated espera hasta que todas las tablas monitoreadas se hayan actualizado. Any table is updated iniciaría una ejecución en cuanto cambie la primera tabla, con la segunda desactualizada. Un horario fijo falla cuando un pipeline se retrasa y pierde tiempo cuando terminan antes. File arrival vigila archivos en una ruta de almacenamiento, no la actualización de tablas.',
+				trapEs: 'Dos requisitos previos significan All; orígenes independientes que justifican cada uno una ejecución significan Any.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/trigger-table-update'],
 			},
 			{
@@ -134,6 +149,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'For each runs its iterations one at a time by default (concurrency 1). Raising concurrency runs several iterations in parallel, up to the configured limit. Retries only repeat failed attempts. Run if controls dependency conditions, not parallelism within a loop. Using a single job parameter would make every iteration load the same region and defeat the loop.',
 				trap: 'For each is sequential by default. Parallelism is an explicit setting, not a side effect of Run if or retries.',
+				explanationEs:
+					'For each ejecuta sus iteraciones de una en una por defecto (concurrency 1). Subir la concurrencia ejecuta varias iteraciones en paralelo, hasta el límite configurado. Los reintentos solo repiten intentos fallidos. Run if controla condiciones de dependencia, no el paralelismo dentro de un bucle. Usar un único parámetro del job haría que todas las iteraciones cargaran la misma región y anularía el bucle.',
+				trapEs: 'For each es secuencial por defecto. El paralelismo es un ajuste explícito, no un efecto secundario de Run if ni de los reintentos.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/tasks/for-each'],
 			},
 			{
@@ -151,6 +169,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'The run duration warning only fires an event or notification (on duration warning threshold exceeded) and does not stop the run, which fits the 45 minute email. The timeout stops the run and leaves it Timed Out, which fits the 3 hour limit. Swapping them would kill runs at 45 minutes. A 45 minute timeout would stop the task instead of letting it finish, and a continuous trigger is unrelated.',
 				trap: 'Warning notifies, timeout kills. Read whether the scenario wants the run to continue.',
+				explanationEs:
+					'La advertencia de duración solo emite un evento o notificación (cuando se supera el umbral) y no detiene la ejecución, lo que encaja con el correo a los 45 minutos. El timeout detiene la ejecución y la deja como Timed Out, lo que encaja con el límite de 3 horas. Intercambiarlos mataría las ejecuciones a los 45 minutos. Un timeout de 45 minutos detendría la tarea en lugar de dejarla terminar, y un trigger continuo no tiene relación.',
+				trapEs: 'La advertencia notifica, el timeout mata. Fíjate en si el escenario quiere que la ejecución continúe.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/notifications', 'https://docs.databricks.com/aws/en/jobs/configure-task'],
 			},
 		],
@@ -173,6 +194,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Retries are configured per task, so only the failing task is repeated, and a retry interval gives the API time to recover. Max concurrent runs controls overlapping runs of the job, not failures. All done would let the downstream task run on missing data. A continuous trigger restarts the whole job and does not retry a single task.',
 				trap: 'Transient failure on one task points to task-level retries, not to job-level settings or Run if.',
+				explanationEs:
+					'Los reintentos se configuran por tarea, así que solo se repite la que falla, y un intervalo entre intentos le da tiempo a la API para recuperarse. Max concurrent runs controla las ejecuciones simultáneas del job, no las fallas. All done dejaría que la tarea siguiente corriera sin los datos. Un trigger continuo reinicia todo el job y no reintenta una sola tarea.',
+				trapEs: 'Una falla transitoria en una tarea apunta a reintentos a nivel de tarea, no a ajustes del job ni a Run if.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/configure-task'],
 			},
 			{
@@ -207,6 +231,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'The condition 0 > 0 is false, so only the dependents attached to the false outcome run. The tasks on the true branch are not executed, and a false result is a normal outcome, not a failure of the job or of the condition task. Each dependent is bound to one outcome, so they do not both run.',
 				trap: 'An If/else task never fails because a condition is false: it routes the run down the other branch.',
+				explanationEs:
+					'La condición 0 > 0 es falsa, así que solo se ejecutan las tareas conectadas al resultado falso. Las de la rama verdadera no se ejecutan, y un resultado falso es un desenlace normal, no una falla del job ni de la tarea de condición. Cada tarea dependiente está ligada a un resultado, así que no se ejecutan las dos.',
+				trapEs: 'Una tarea If/else nunca falla porque la condición sea falsa: lleva la ejecución por la otra rama.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/tasks/if-else'],
 			},
 			{
@@ -224,6 +251,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Lakeflow Jobs has native pipeline, SQL and dashboard task types, and `depends_on` builds the DAG so each step waits for the previous one to succeed. A single notebook loses task-level retries, repair runs and visibility. Separate jobs with offsets guess at timing and keep running after upstream failures. Refreshing the dashboard first would publish stale data.',
 				trap: 'Use native task types plus dependencies instead of fixed time offsets or custom glue code.',
+				explanationEs:
+					'Lakeflow Jobs tiene tipos de tarea nativos para pipeline, SQL y dashboard, y `depends_on` arma el DAG para que cada paso espere a que el anterior termine bien. Un solo notebook pierde los reintentos por tarea, los repair runs y la visibilidad. Unos jobs separados con desfases de horario adivinan los tiempos y siguen ejecutándose aunque falle el anterior. Actualizar primero el dashboard publicaría datos desactualizados.',
+				trapEs: 'Usa tipos de tarea nativos más dependencias en lugar de desfases fijos o código de integración propio.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/tasks/dashboard', 'https://docs.databricks.com/aws/en/jobs/run-if'],
 			},
 			{
@@ -241,6 +271,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'Repair run re-executes the unsuccessful tasks and the tasks that depend on them (6, 7 and 8) and keeps the results of tasks that already succeeded. Run now starts a brand new run with all eight tasks. Cloning creates a different job and loses the run history. Adding retries only affects future runs and does not repair the current one.',
 				trap: 'Repair run is the answer for failed runs. A fresh run repeats the successful work too.',
+				explanationEs:
+					'Repair run vuelve a ejecutar las tareas que no terminaron bien y las que dependen de ellas (6, 7 y 8), y conserva los resultados de las que ya terminaron bien. Run now inicia una ejecución nueva con las ocho tareas. Clonar crea un job distinto y pierde el historial de ejecuciones. Agregar reintentos solo afecta las ejecuciones futuras y no repara la actual.',
+				trapEs: 'Repair run es la respuesta para las ejecuciones fallidas. Una ejecución nueva repite también el trabajo que ya salió bien.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/repair-job-failures'],
 			},
 			{
@@ -258,6 +291,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'With max concurrent runs at 1, only one run is active at a time, and queueing keeps the run that arrives meanwhile waiting instead of skipping it. Raising concurrency creates exactly the overlap the team wants to avoid. Without queueing, runs that arrive while another is active are skipped, which loses scheduled runs. A manual trigger removes the automation.',
 				trap: 'Overlapping scheduled runs are solved with concurrency 1 plus queueing, not with a faster schedule or more concurrency.',
+				explanationEs:
+					'Con max concurrent runs en 1, solo hay una ejecución activa a la vez, y el queueing deja en espera la ejecución que llega mientras tanto en lugar de omitirla. Subir la concurrencia crea justo el solapamiento que el equipo quiere evitar. Sin queueing, las ejecuciones que llegan mientras otra está activa se omiten, y se pierden ejecuciones programadas. Un trigger manual elimina la automatización.',
+				trapEs: 'El solapamiento de ejecuciones programadas se resuelve con concurrencia 1 más queueing, no con un horario más frecuente ni con más concurrencia.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/configure-job'],
 			},
 			{
@@ -284,6 +320,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'The timeout applies to each attempt. With `retry_on_timeout: true`, a timed out attempt is retried, giving 1 original attempt plus 2 retries, each of at most 10 minutes. Retries do not extend a single attempt, and `retry_on_timeout` only decides whether a timeout triggers a retry. It does not remove the timeout. With the default (`false`), the first timeout would end the task as Timed Out.',
 				trap: 'Timeout is per attempt. Total worst case = attempts x timeout, and retry_on_timeout defaults to false.',
+				explanationEs:
+					'El timeout se aplica a cada intento. Con `retry_on_timeout: true`, un intento que agota el tiempo se reintenta, lo que da 1 intento original más 2 reintentos, cada uno de 10 minutos como máximo. Los reintentos no alargan un intento, y `retry_on_timeout` solo decide si un timeout provoca un reintento. No elimina el timeout. Con el valor por defecto (`false`), el primer timeout terminaría la tarea como Timed Out.',
+				trapEs: 'El timeout es por intento. Peor caso total = intentos x timeout, y retry_on_timeout es false por defecto.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/configure-task'],
 			},
 			{
@@ -296,6 +335,9 @@ export const m4: QuestionRound[] = [
 				explanation:
 					'A continuous trigger keeps one run of the job active at all times and starts a new one when the run ends or fails, so there are no gaps. A scheduled trigger starts discrete runs and a frequent cron still leaves gaps and restarts overhead. File arrival and table update fire per event and end after processing, and a table update trigger on the bronze table would also create a loop with the job that writes to it.',
 				trap: 'Always-on streaming with automatic restart is the continuous trigger. Event triggers start finite runs.',
+				explanationEs:
+					'Un trigger continuo mantiene siempre activa una ejecución del job e inicia otra cuando esa termina o falla, así que no hay interrupciones. Un trigger programado inicia ejecuciones separadas, y un cron frecuente sigue dejando huecos y costo de reinicio. File arrival y table update se disparan por evento y terminan tras procesar, y un trigger de table update sobre la tabla bronze además crearía un bucle con el job que escribe en ella.',
+				trapEs: 'Streaming siempre activo con reinicio automático es el trigger continuo. Los triggers por evento inician ejecuciones finitas.',
 				docs: ['https://docs.databricks.com/aws/en/jobs/continuous', 'https://docs.databricks.com/aws/en/jobs/triggers'],
 			},
 		],

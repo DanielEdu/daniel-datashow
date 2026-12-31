@@ -27,6 +27,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'The Git dialog of a Git folder supports branch operations, Commit & Push, Pull, Merge, Rebase and conflict resolution, but pull requests are created in the Git provider (GitHub, Azure DevOps and others) once the branch has been pushed. Sharing the folder grants access, not a review workflow. Pull only brings remote changes into the folder. Merging locally into `main` skips the review the team lead needs.',
 				trap: 'Databricks Git folders never create pull requests. Push the branch, then open the PR in the Git provider.',
+				explanationEs:
+					'El diálogo de Git de una Git folder admite operaciones con ramas, Commit & Push, Pull, Merge, Rebase y resolución de conflictos, pero los pull requests se crean en el proveedor de Git (GitHub, Azure DevOps y otros) una vez subida la rama. Compartir la carpeta da acceso, no un flujo de revisión. Pull solo trae cambios remotos a la carpeta. Hacer merge localmente en `main` se salta la revisión que necesita el líder del equipo.',
+				trapEs: 'Las Git folders de Databricks nunca crean pull requests. Haz push de la rama y luego abre el PR en el proveedor de Git.',
 				docs: ['https://docs.databricks.com/aws/en/repos/git-operations-with-repos', 'https://docs.databricks.com/aws/en/repos/ci-cd-techniques-with-repos'],
 			},
 			{
@@ -60,6 +63,9 @@ targets:
 				explanation:
 					'Variable values are resolved in this order, highest first: the `--var` option, the `BUNDLE_VAR_<name>` environment variable, the `variable-overrides.json` file, the variables of the target and, last, the `default`. The environment variable beats the target value, so the deployment uses `staging`. Setting a variable in several places is valid and is how overrides work.',
 				trap: 'The order is --var, BUNDLE_VAR_, overrides file, target variables, default. The environment beats the target.',
+				explanationEs:
+					'Los valores de las variables se resuelven en este orden, de mayor a menor: la opción `--var`, la variable de entorno `BUNDLE_VAR_<name>`, el archivo `variable-overrides.json`, las variables del target y, por último, el `default`. La variable de entorno le gana al valor del target, así que el despliegue usa `staging`. Definir una variable en varios lugares es válido, y así funcionan las sobrescrituras.',
+				trapEs: 'El orden es --var, BUNDLE_VAR_, archivo de overrides, variables del target, default. El entorno le gana al target.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/bundles/variables'],
 			},
 			{
@@ -77,6 +83,9 @@ targets:
 				explanation:
 					'In development mode the bundle prefixes resource names with `[dev <user>]` and tags them as dev, and it pauses schedules and triggers so that personal copies do not run on their own. You can start the job with `databricks bundle run`, or set `pause_status: UNPAUSED` on that job or adjust the `trigger_pause_status` preset. Cron expressions are not restricted by mode, there is no approval step and the prefix is only a naming convention.',
 				trap: 'A dev deployment that never fires its schedule is expected behavior, not a failed deploy.',
+				explanationEs:
+					'En modo development, el bundle antepone `[dev <user>]` a los nombres de los recursos y los etiqueta como dev, y pausa las programaciones y los triggers para que las copias personales no se ejecuten solas. Puedes iniciar el job con `databricks bundle run`, definir `pause_status: UNPAUSED` en ese job o ajustar el preset `trigger_pause_status`. El modo no restringe las expresiones cron, no hay un paso de aprobación y el prefijo es solo una convención de nombres.',
+				trapEs: 'Que un despliegue de desarrollo nunca dispare su programación es el comportamiento esperado, no un despliegue fallido.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes'],
 			},
 			{
@@ -94,6 +103,9 @@ targets:
 				explanation:
 					'Validate checks the bundle configuration first and fails fast, deploy then creates or updates the resources of the target, and run starts a job or pipeline by its resource key. Running before deploying would execute stale resources. Validating after deploying defeats the purpose of catching errors early, and summary only shows what is deployed. Destroying production first would delete the resources and their history before every release.',
 				trap: 'CI order for bundles is validate, deploy -t, run. destroy is for cleanup, not for releases.',
+				explanationEs:
+					'Validate revisa primero la configuración del bundle y falla rápido, deploy crea o actualiza después los recursos del target, y run inicia un job o pipeline por su clave de recurso. Ejecutar antes de desplegar usaría recursos desactualizados. Validar después de desplegar anula el propósito de detectar errores temprano, y summary solo muestra lo que está desplegado. Destruir producción primero borraría los recursos y su historial antes de cada release.',
+				trapEs: 'El orden de CI para bundles es validate, deploy -t, run. destroy es para limpiar, no para los releases.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands', 'https://docs.databricks.com/aws/en/dev-tools/bundles/ci-cd'],
 			},
 			{
@@ -121,6 +133,9 @@ targets:
 				explanation:
 					'Production mode validates that the current Git branch equals the one set in the target. A mismatch stops the deployment, which prevents shipping unreviewed branches to production, and `--force` bypasses the check. Pausing schedules is the behavior of development mode, and bundles never redirect a deployment to another target on their own.',
 				trap: 'Production mode protects prod with a branch check. Development mode is the one that pauses schedules.',
+				explanationEs:
+					'El modo production valida que la rama actual de Git sea la definida en el target. Si no coincide, el despliegue se detiene, lo que evita llevar a producción ramas sin revisar, y `--force` se salta la comprobación. Pausar las programaciones es el comportamiento del modo development, y los bundles nunca redirigen por su cuenta un despliegue a otro target.',
+				trapEs: 'El modo production protege prod con una comprobación de la rama. El que pausa las programaciones es el modo development.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes'],
 			},
 		],
@@ -143,6 +158,9 @@ targets:
 				explanation:
 					'Pull brings the remote commits of the current branch into the Git folder. Re-cloning also works but is slower and unnecessary. Deploying a bundle copies bundle files to the target workspace path, it does not update a Git folder. Commit & Push sends local changes to the remote, and pushing without the remote changes would be rejected or would require resolving conflicts.',
 				trap: 'Remote to workspace is Pull. Workspace to remote is Commit & Push.',
+				explanationEs:
+					'Pull trae los commits remotos de la rama actual a la Git folder. Volver a clonar también funciona, pero es más lento e innecesario. Desplegar un bundle copia sus archivos a la ruta del workspace del target, no actualiza una Git folder. Commit & Push envía los cambios locales al remoto, y hacer push sin los cambios remotos se rechazaría u obligaría a resolver conflictos.',
+				trapEs: 'Del remoto al workspace es Pull. Del workspace al remoto es Commit & Push.',
 				docs: ['https://docs.databricks.com/aws/en/repos/git-operations-with-repos'],
 			},
 			{
@@ -180,6 +198,9 @@ resources:
 				explanation:
 					'A lookup variable finds the id of an existing object by its name when the bundle is deployed, so the same YAML works in each workspace even though the ids differ. It does not create the warehouse, it does not touch secrets and it adds no run-time restriction. Bundle variables are resolved at deployment time, not when the job runs.',
 				trap: 'Bundle variables are resolved at deploy time. Use job parameters for values needed at run time.',
+				explanationEs:
+					'Una variable lookup busca por nombre el id de un objeto existente cuando se despliega el bundle, así que el mismo YAML funciona en cada workspace aunque los id sean distintos. No crea el warehouse, no toca secretos y no agrega ninguna restricción en tiempo de ejecución. Las variables del bundle se resuelven al desplegar, no cuando corre el job.',
+				trapEs: 'Las variables del bundle se resuelven al desplegar. Usa parámetros del job para los valores que se necesitan al ejecutar.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/bundles/variables'],
 			},
 			{
@@ -197,6 +218,9 @@ resources:
 				explanation:
 					'Presets are declared in a target and adjust names, trigger pause status, concurrency, tags and pipeline development settings without duplicating resources. Settings in the resource itself take precedence over presets. Copying definitions defeats the idea of one codebase for every target, production mode does not pause triggers, and a bundle per environment duplicates configuration that targets already handle.',
 				trap: 'Per-environment differences go in targets and presets. One bundle, one codebase.',
+				explanationEs:
+					'Los presets se declaran en un target y ajustan nombres, estado de pausa de los triggers, concurrencia, tags y opciones de desarrollo de los pipelines sin duplicar recursos. Los ajustes del propio recurso tienen prioridad sobre los presets. Copiar definiciones anula la idea de una sola base de código para todos los targets, el modo production no pausa los triggers, y un bundle por entorno duplica una configuración que los targets ya resuelven.',
+				trapEs: 'Las diferencias por entorno van en targets y presets. Un bundle, una base de código.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes', 'https://docs.databricks.com/aws/en/dev-tools/bundles/settings'],
 			},
 			{
@@ -214,6 +238,9 @@ resources:
 				explanation:
 					'`destroy` deletes the jobs, pipelines and artifacts that the bundle deployed to the target, and it prompts for confirmation unless you pass `--auto-approve`, which is what a CI step needs. Validate only checks the configuration, summary only lists what is deployed and generate creates YAML from an existing resource.',
 				trap: 'Summary shows, generate imports, validate checks. Only destroy removes.',
+				explanationEs:
+					'`destroy` elimina los jobs, pipelines y artefactos que el bundle desplegó en el target, y pide confirmación salvo que pases `--auto-approve`, que es lo que necesita un paso de CI. Validate solo revisa la configuración, summary solo lista lo desplegado y generate crea YAML a partir de un recurso existente.',
+				trapEs: 'Summary muestra, generate importa, validate revisa. Solo destroy elimina.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands'],
 			},
 			{
@@ -231,6 +258,9 @@ resources:
 				explanation:
 					'Workload identity federation lets the workflow exchange its GitHub OIDC token for Databricks access using a service principal, so there is no stored secret. The workflow sets `DATABRICKS_AUTH_TYPE` to `github-oidc`, plus the host and the service principal client id. A client secret (OAuth M2M) is a valid unattended method, but it is a stored long-lived credential. A personal token ties production to a person, and an interactive login cannot run unattended.',
 				trap: 'Both OAuth M2M and federation are service principal flows. Choose federation when the scenario says no stored secrets.',
+				explanationEs:
+					'Workload identity federation permite que el workflow cambie su token OIDC de GitHub por acceso a Databricks con un service principal, así que no hay ningún secreto guardado. El workflow define `DATABRICKS_AUTH_TYPE` como `github-oidc`, además del host y el client id del service principal. Un client secret (OAuth M2M) es un método válido sin intervención humana, pero es una credencial de larga duración que se guarda. Un token personal ata producción a una persona, y un inicio de sesión interactivo no puede ejecutarse sin alguien presente.',
+				trapEs: 'Tanto OAuth M2M como la federación son flujos con service principal. Elige la federación cuando el escenario pida no guardar secretos.',
 				docs: ['https://docs.databricks.com/aws/en/dev-tools/auth/provider-github', 'https://docs.databricks.com/aws/en/dev-tools/bundles/ci-cd'],
 			},
 		],

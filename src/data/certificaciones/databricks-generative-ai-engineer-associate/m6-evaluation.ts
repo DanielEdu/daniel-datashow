@@ -37,6 +37,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Filter by the hard requirements first, then optimize cost. `model_s` meets both thresholds (0.43 and 0.9 s) and is the cheapest that does. `model_m` also qualifies but costs four times as much for quality the business did not ask for. `model_xl` has the best ROUGE-L but breaks the latency limit. `model_xs` is the cheapest and fastest but fails the quality threshold.',
 				trap: 'The best score is rarely the answer. Apply the constraints, then pick the smallest or cheapest model that meets them.',
+				explanationEs:
+					'Filtra primero por los requisitos obligatorios y luego optimiza el costo. `model_s` cumple ambos umbrales (0,43 y 0,9 s) y es el más barato que lo logra. `model_m` también cumple, pero cuesta cuatro veces más por una calidad que el negocio no pidió. `model_xl` tiene el mejor ROUGE-L, pero supera el límite de latencia. `model_xs` es el más barato y rápido, pero no alcanza el umbral de calidad.',
+				trapEs: 'La mejor puntuación rara vez es la respuesta. Aplica las restricciones y luego elige el modelo más pequeño o más barato que las cumpla.',
 				docs: [`${EVAL}/evaluate-app`],
 			},
 			{
@@ -49,6 +52,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'`Correctness` compares the response with expected facts or an expected response, and `RetrievalSufficiency` checks whether the retrieved context contains everything needed to produce those expected facts, so both need `expectations`. `RetrievalGroundedness` checks the response against the retrieved context only. `Safety` judges the content itself. `RelevanceToQuery` compares the response with the request.',
 				trap: 'Grounded is not the same as correct: groundedness needs no ground truth, correctness does.',
+				explanationEs:
+					'`Correctness` compara la respuesta con los hechos esperados o con una respuesta esperada, y `RetrievalSufficiency` comprueba si el contexto recuperado contiene todo lo necesario para producir esos hechos, así que ambos necesitan `expectations`. `RetrievalGroundedness` compara la respuesta solo con el contexto recuperado. `Safety` evalúa el contenido en sí. `RelevanceToQuery` compara la respuesta con la solicitud.',
+				trapEs: 'Estar fundamentada no es lo mismo que ser correcta: groundedness no necesita ground truth, correctness sí.',
 				docs: [`${EVAL}/concepts/judges/`],
 			},
 			{
@@ -66,6 +72,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'A code-based scorer is deterministic and calls no LLM, and `@scorer` functions work in both `mlflow.genai.evaluate()` and production monitoring when they are defined and registered from a Databricks notebook. Class-based `Scorer` subclasses are not supported for production monitoring. `Correctness` is an LLM judge and needs ground truth, which live traffic does not have. A `Guidelines` judge is also an LLM judge, so it is neither deterministic nor free of model calls.',
 				trap: 'Exact rules belong in code scorers. In production monitoring use the `@scorer` decorator, not a `Scorer` subclass.',
+				explanationEs:
+					'Un scorer de código es determinista y no llama a ningún LLM, y las funciones `@scorer` sirven tanto en `mlflow.genai.evaluate()` como en el monitoreo de producción cuando se definen y registran desde un notebook de Databricks. Las subclases de `Scorer` no son compatibles con el monitoreo de producción. `Correctness` es un LLM judge y necesita ground truth, que el tráfico en vivo no tiene. Un judge `Guidelines` también es un LLM judge, así que ni es determinista ni evita las llamadas al modelo.',
+				trapEs: 'Las reglas exactas van en scorers de código. En el monitoreo de producción usa el decorador `@scorer`, no una subclase de `Scorer`.',
 				docs: [`${EVAL}/custom-scorers`, `${EVAL}/custom-scorer-reference`],
 			},
 			{
@@ -83,6 +92,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Budgets work in money: they can email at thresholds and block a user until the period resets (blocking is approximate, since it relies on a near real-time cost estimate). A QPM limit caps the request rate, not the accumulated dollars: a user could stay under it all month and still overspend. Inference tables record payloads after the fact and block nothing. Scale to zero saves idle compute on endpoints and has no notion of per-user spend.',
 				trap: 'Rate limits control speed (QPM, TPM). Budgets control money.',
+				explanationEs:
+					'Los budgets trabajan con dinero: pueden enviar correos al llegar a ciertos umbrales y bloquear a un usuario hasta que se reinicie el período (el bloqueo es aproximado, porque depende de una estimación de costo casi en tiempo real). Un límite de QPM restringe la tasa de solicitudes, no los dólares acumulados: un usuario podría respetarlo todo el mes y aun así gastar de más. Las inference tables registran los payloads después del hecho y no bloquean nada. Scale to zero ahorra cómputo inactivo en los endpoints y no maneja el concepto de gasto por usuario.',
+				trapEs: 'Los rate limits controlan la velocidad (QPM, TPM). Los budgets controlan el dinero.',
 				docs: [`${GW}/budgets`, `${GW}/rate-limits`],
 			},
 			{
@@ -100,6 +112,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Production monitoring (what the exam guide calls Agent Monitoring, currently Beta) runs registered scorers on a configurable sample of incoming traces and attaches the results to them, with a separate `ScorerSamplingConfig` per scorer. A nightly run on a fixed dataset is regression testing, not monitoring of live traffic. The usage table has tokens, latency and status, but no quality judgment. Profiling the source documents describes the data, not the responses.',
 				trap: 'evaluate() is for development on a dataset. register() plus start() is for live traffic.',
+				explanationEs:
+					'El monitoreo de producción (lo que la guía del examen llama Agent Monitoring, hoy en Beta) ejecuta scorers registrados sobre una muestra configurable de los traces entrantes y les adjunta los resultados, con un `ScorerSamplingConfig` aparte para cada scorer. Una ejecución nocturna sobre un dataset fijo es una prueba de regresión, no monitoreo del tráfico en vivo. La tabla de uso tiene tokens, latencia y estado, pero ninguna evaluación de calidad. Perfilar los documentos de origen describe los datos, no las respuestas.',
+				trapEs: 'evaluate() es para desarrollo sobre un dataset. register() más start() es para el tráfico en vivo.',
 				docs: [`${EVAL}/production-monitoring`, `${EVAL}/manage-production-scorers`],
 			},
 		],
@@ -122,6 +137,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'In a streaming chat, perceived speed is how long it takes to see the first token and how fast the rest arrives, and failures at peak show up as errors such as HTTP 429. BLEU and ROUGE compare text against references offline and say nothing about speed. Monthly DBUs and index size are cost and capacity figures. Recall at k and chunk length describe retrieval quality, not responsiveness.',
 				trap: 'Match the metric to the complaint: latency and errors for slowness, judges for quality, cost tables for spend.',
+				explanationEs:
+					'En un chat con streaming, la velocidad percibida es cuánto tarda en aparecer el primer token y qué tan rápido llega el resto, y las fallas en horas pico se ven como errores, por ejemplo HTTP 429. BLEU y ROUGE comparan texto con referencias de forma offline y no dicen nada sobre la velocidad. Los DBU mensuales y el tamaño del índice son cifras de costo y capacidad. Recall at k y la longitud de los chunks describen la calidad de la recuperación, no la rapidez de respuesta.',
+				trapEs: 'Ajusta la métrica a la queja: latencia y errores para la lentitud, judges para la calidad, tablas de costo para el gasto.',
 				docs: [`${GW}/usage-tracking`, `${DOCS}/machine-learning/model-serving/production-optimization`],
 			},
 			{
@@ -139,6 +157,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Tracing records each step, including the retrieved documents. `RetrievalSufficiency` tells whether the context held the expected facts (a retrieval problem if not), and `RetrievalGroundedness` tells whether the answer stuck to that context (a generation problem if not). Endpoint compute metrics diagnose infrastructure. A single BLEU score on the final answer cannot attribute a failure to a step. Rate limits reject traffic and explain nothing about quality.',
 				trap: 'To locate a failure you need the trace of intermediate steps and one judge per step.',
+				explanationEs:
+					'El tracing registra cada paso, incluidos los documentos recuperados. `RetrievalSufficiency` dice si el contexto contenía los hechos esperados (si no, el problema es de recuperación), y `RetrievalGroundedness` dice si la respuesta se ciñó a ese contexto (si no, el problema es de generación). Las métricas de cómputo del endpoint diagnostican la infraestructura. Una sola puntuación BLEU sobre la respuesta final no puede atribuir la falla a un paso. Los rate limits rechazan tráfico y no explican nada sobre la calidad.',
+				trapEs: 'Para ubicar una falla necesitas el trace de los pasos intermedios y un judge por paso.',
 				docs: [`${EVAL}/concepts/judges/`, `${DOCS}/mlflow3/genai/tracing/overview`],
 			},
 			{
@@ -156,6 +177,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Inference tables capture the request and response payloads of the endpoint into a Unity Catalog Delta table that can be queried, joined with feedback and turned into evaluation data; records can take up to about an hour to appear. The endpoint usage table has requester, token and status metadata but not the text. Lineage shows how data assets depend on each other. Scale to zero is a cost setting and its restart logs do not hold requests.',
 				trap: 'Payloads live in inference tables; consumption metadata lives in usage tables.',
+				explanationEs:
+					'Las inference tables capturan los payloads de solicitud y respuesta del endpoint en una tabla Delta de Unity Catalog que se puede consultar, cruzar con el feedback y convertir en datos de evaluación; los registros pueden tardar hasta cerca de una hora en aparecer. La tabla de uso del endpoint tiene metadata del solicitante, los tokens y el estado, pero no el texto. El lineage muestra cómo dependen entre sí los activos de datos. Scale to zero es un ajuste de costo y sus logs de reinicio no contienen las solicitudes.',
+				trapEs: 'Los payloads están en las inference tables; la metadata de consumo está en las tablas de uso.',
 				docs: [`${GW}/inference-tables-serving-endpoints`, `${DOCS}/agents/custom-agents/model-serving/deploy-agent`],
 			},
 			{
@@ -174,6 +198,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Inference tables log the request and response payloads to a Unity Catalog Delta table, and `system.ai_gateway.usage` records requester, token counts, latency and status for every call. A rate limit enforces a cap and returns HTTP 429, but it is not a report or an audit record. A data profile measures table data. Lineage shows dependencies between assets, not traffic.',
 				trap: 'Inference tables = what was said. Usage table = who consumed how much. Rate limits = how much is allowed.',
+				explanationEs:
+					'Las inference tables registran los payloads de solicitud y respuesta en una tabla Delta de Unity Catalog, y `system.ai_gateway.usage` registra el solicitante, los tokens, la latencia y el estado de cada llamada. Un rate limit impone un tope y devuelve HTTP 429, pero no es un reporte ni un registro de auditoría. Un data profile mide los datos de una tabla. El lineage muestra dependencias entre activos, no tráfico.',
+				trapEs: 'Inference tables = qué se dijo. Tabla de uso = quién consumió cuánto. Rate limits = cuánto se permite.',
 				docs: [`${GW}/inference-tables`, `${GW}/usage-tracking`],
 			},
 			{
@@ -191,6 +218,9 @@ model_xs   1B          0.31     0.4 s        $0.15`,
 				explanation:
 					'Judge alignment uses expert feedback whose name matches the judge to make it agree with human standards, and held-out traces show whether it generalizes. A larger model still does not know the criteria of these experts. Databricks states that judge outputs should not be used to train or fine-tune an LLM, and doing so would copy the errors. More sampling only produces more of the same unreliable scores.',
 				trap: 'Expert feedback calibrates the judge; the calibrated judge then scales that expertise.',
+				explanationEs:
+					'La alineación de un judge usa feedback de expertos cuyo nombre coincide con el del judge para que se ajuste a los criterios humanos, y los traces reservados muestran si generaliza. Un modelo más grande sigue sin conocer los criterios de estos expertos. Databricks indica que las salidas de los judges no deben usarse para entrenar ni hacer fine-tuning de un LLM, y hacerlo copiaría los errores. Más muestreo solo produce más de las mismas puntuaciones poco confiables.',
+				trapEs: 'El feedback de los expertos calibra el judge; el judge calibrado luego lleva ese criterio a gran escala.',
 				docs: [`${EVAL}/align-judges`, `${DOCS}/mlflow3/genai/human-feedback/expert-feedback/review-queues`],
 			},
 		],

@@ -10,6 +10,8 @@ interface Props {
 }
 const { q, lang } = Astro.props;
 const answers = ([] as number[]).concat(q.answer);
+const explanation = (lang === 'es' && q.explanationEs) || q.explanation;
+const trap = (lang === 'es' && q.trapEs) || q.trap;
 const L =
 	lang === 'es'
 		? { why: 'Por qué', trap: 'Trampa', pick: (n: number) => `Elige ${n} respuestas` }
@@ -44,12 +46,12 @@ const L =
 	<div class="q-feedback" hidden aria-live="polite">
 		<p class="q-verdict"></p>
 		<div class="q-why">
-			<strong>{L.why}:</strong> <span set:html={inlineMd(q.explanation)} />
+			<strong>{L.why}:</strong> <span set:html={inlineMd(explanation)} />
 		</div>
 		{
-			q.trap && (
+			trap && (
 				<p class="q-trap">
-					<strong>{L.trap}:</strong> <span set:html={inlineMd(q.trap)} />
+					<strong>{L.trap}:</strong> <span set:html={inlineMd(trap)} />
 				</p>
 			)
 		}

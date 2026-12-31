@@ -27,6 +27,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'Sensitive Data Detection is deterministic (patterns and checksums, no evaluator model), so it adds little latency, and with Mask on the input phase it redacts the values before the model is invoked while the rest of the message goes through. Unsafe Content is an LLM judge for harmful content: it targets another risk, only denies and costs an extra model call. A column mask changes what people see when they query the table, after the data has already reached the model. A system prompt cannot remove data the model has already received and is not an enforceable control. Note that the built-in guardrail is in Beta.',
 				trap: 'Masking has to happen at the point where the data would leak. A table mask protects readers, not the model call.',
+				explanationEs:
+					'Sensitive Data Detection es determinista (patrones y checksums, sin modelo evaluador), así que agrega poca latencia, y con Mask en la fase de entrada oculta los valores antes de invocar el modelo mientras el resto del mensaje sigue su curso. Unsafe Content es un LLM judge para contenido dañino: apunta a otro riesgo, solo puede rechazar y cuesta una llamada adicional al modelo. Una column mask cambia lo que ven las personas al consultar la tabla, cuando los datos ya llegaron al modelo. Un system prompt no puede quitar datos que el modelo ya recibió y no es un control que se pueda imponer. Ten en cuenta que el guardrail integrado está en Beta.',
+				trapEs: 'El enmascaramiento debe ocurrir en el punto donde se filtrarían los datos. Una máscara en la tabla protege a los lectores, no la llamada al modelo.',
 				docs: [`${SP}/detect-sensitive-data`, `${SP}/built-in-guardrails`],
 			},
 			{
@@ -45,6 +48,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'Defense in depth: the Jailbreak guardrail detects jailbreak and prompt-injection content before the model sees it, and least privilege with the end user identity (on-behalf-of-user, currently Public Preview for Model Serving agents) means that even a successful injection cannot reach data the user is not allowed to read. Temperature 0 only makes output more repeatable, it does not make the model refuse malicious instructions. Usage tracking reports consumption and blocks nothing. A larger context window does not change how the model treats injected instructions.',
 				trap: 'No detector is perfect: pair an input guardrail with permissions that limit what a fooled model can do.',
+				explanationEs:
+					'Defensa en profundidad: el guardrail Jailbreak detecta contenido de jailbreak y prompt injection antes de que el modelo lo vea, y el mínimo privilegio con la identidad del usuario final (on-behalf-of-user, hoy en Public Preview para agentes de Model Serving) hace que ni siquiera una inyección exitosa llegue a datos que el usuario no puede leer. Una temperatura de 0 solo hace la salida más repetible, no hace que el modelo rechace instrucciones maliciosas. El usage tracking informa el consumo y no bloquea nada. Una ventana de contexto más grande no cambia cómo trata el modelo las instrucciones inyectadas.',
+				trapEs: 'Ningún detector es perfecto: combina un guardrail de entrada con permisos que limiten lo que puede hacer un modelo engañado.',
 				docs: [`${SP}/built-in-guardrails`, `${DOCS}/agents/custom-agents/model-serving/agent-authentication-model-serving`],
 			},
 			{
@@ -62,6 +68,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'The right to use a source comes from its license or terms, so it has to be verified before the data enters the pipeline, and recording provenance (for example with Unity Catalog tags and lineage) makes it auditable and lets you remove a source later. Citations are good practice but do not grant permission to use the content. PII masking addresses privacy, not copyright or contract terms. Paraphrasing with an LLM does not remove the restriction on the source material, and it can also distort technical content.',
 				trap: 'Attribution, masking and rewriting are not licenses.',
+				explanationEs:
+					'El derecho a usar una fuente viene de su licencia o sus términos, así que hay que verificarlo antes de que los datos entren al pipeline, y registrar la procedencia (por ejemplo con tags y lineage de Unity Catalog) lo hace auditable y permite retirar una fuente más adelante. Citar es una buena práctica, pero no da permiso para usar el contenido. Enmascarar PII atiende la privacidad, no los derechos de autor ni los términos contractuales. Parafrasear con un LLM no elimina la restricción sobre el material de origen y además puede distorsionar el contenido técnico.',
+				trapEs: 'Atribuir, enmascarar y reescribir no son licencias.',
 				docs: [`${DOCS}/data-governance/unity-catalog/tags`, `${DOCS}/data-governance/unity-catalog/data-lineage`],
 			},
 			{
@@ -79,6 +88,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'Fixing the data at the source (classify, then filter or rewrite before embedding) removes the problem from everything downstream and keeps the useful troubleshooting steps. Dropping the forum loses knowledge the business needs. A deny guardrail leaves the bad text in the index and turns otherwise useful answers into blocked responses; it is a safety net, not the fix. Temperature does not decide what gets retrieved or whether the model quotes it.',
 				trap: 'Problem in the source data: fix it in the data pipeline. Guardrails are the backstop.',
+				explanationEs:
+					'Corregir los datos en el origen (clasificar y luego filtrar o reescribir antes de generar los embeddings) elimina el problema en todo lo que viene después y conserva los pasos útiles de solución de problemas. Descartar el foro pierde conocimiento que el negocio necesita. Un guardrail que rechaza deja el texto malo en el índice y convierte respuestas útiles en respuestas bloqueadas; es una red de seguridad, no la solución. La temperatura no decide qué se recupera ni si el modelo lo cita.',
+				trapEs: 'Problema en los datos de origen: corrígelo en el pipeline de datos. Los guardrails son la última barrera.',
 				docs: [`${DOCS}/agents/tutorials/ai-cookbook/quality-data-pipeline-rag`, `${DOCS}/sql/language-manual/functions/ai_classify`],
 			},
 		],
@@ -101,6 +113,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'Masking at ingestion with `ai_mask` pays the cost once, in batch, and the index only ever contains redacted text, so queries carry no extra latency. An AI Search index cannot be created from a table that has row filters or column masks, so masking the column and indexing that table fails. An output guardrail leaves the personal data in the index and runs on every response. A system prompt is not an enforceable control and the raw values would still be sent to the model as context.',
 				trap: 'Column masks protect SQL readers; they cannot be used on the source table of an AI Search index.',
+				explanationEs:
+					'Enmascarar en la ingesta con `ai_mask` paga el costo una sola vez, en batch, y el índice solo contiene texto ya enmascarado, así que las consultas no suman latencia. No se puede crear un índice de AI Search a partir de una tabla con row filters o column masks, por lo que enmascarar la columna e indexar esa tabla falla. Un guardrail de salida deja los datos personales en el índice y se ejecuta en cada respuesta. Un system prompt no es un control que se pueda imponer, y los valores originales se seguirían enviando al modelo como contexto.',
+				trapEs: 'Las column masks protegen a los lectores de SQL; no se pueden usar en la tabla de origen de un índice de AI Search.',
 				docs: [`${DOCS}/sql/language-manual/functions/ai_mask`, `${DOCS}/data-governance/unity-catalog/filters-and-masks/`],
 			},
 			{
@@ -118,6 +133,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'With on-behalf-of-user execution, Unity Catalog evaluates the real identity of the caller, and the column mask returns salaries only to members of the HR group whatever the prompt claims. A system prompt that trusts a self-declared role can be bypassed by typing the role. A jailbreak detector is probabilistic and cannot verify who the user is; it is a useful extra layer, not the access control. Re-ranking changes order, not authorization.',
 				trap: 'Authorization is never decided by the LLM. Enforce it in the data layer with the caller identity.',
+				explanationEs:
+					'Con la ejecución on-behalf-of-user, Unity Catalog evalúa la identidad real de quien llama, y la column mask devuelve los salarios solo a los miembros del grupo de RR. HH., diga lo que diga el prompt. Un system prompt que confía en un rol declarado por el usuario se esquiva con solo escribir ese rol. Un detector de jailbreak es probabilístico y no puede verificar quién es el usuario; es una capa adicional útil, no el control de acceso. El re-ranking cambia el orden, no la autorización.',
+				trapEs: 'La autorización nunca la decide el LLM. Aplícala en la capa de datos con la identidad de quien llama.',
 				docs: [`${DOCS}/agents/custom-agents/model-serving/agent-authentication-model-serving`, `${DOCS}/data-governance/unity-catalog/filters-and-masks/`],
 			},
 			{
@@ -136,6 +154,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'Both the model and the data carry their own terms: Databricks states that some models are subject to separate licenses and use policies that you must comply with, and data offerings are accessed under the provider terms. Keeping provenance lets you prove and revisit compliance. Rate limits manage capacity and cost. Inference tables give an audit trail of traffic but grant no right to use anything. Availability inside the platform does not remove third-party terms.',
 				trap: 'Logging proves what happened, it does not make the use legal.',
+				explanationEs:
+					'Tanto el modelo como los datos tienen sus propios términos: Databricks indica que algunos modelos están sujetos a licencias y políticas de uso aparte que debes cumplir, y a las ofertas de datos se accede bajo los términos del proveedor. Conservar la procedencia te permite demostrar y volver a revisar el cumplimiento. Los rate limits administran capacidad y costo. Las inference tables dan un registro de auditoría del tráfico, pero no otorgan derecho a usar nada. Que algo esté disponible dentro de la plataforma no elimina los términos de terceros.',
+				trapEs: 'Los logs demuestran lo que pasó, no hacen legal el uso.',
 				docs: [`${DOCS}/machine-learning/model-serving/acceptable-use-models`, `${DOCS}/marketplace/`],
 			},
 			{
@@ -153,6 +174,9 @@ export const m5: QuestionRound[] = [
 				explanation:
 					'The alternative is to feed the application text that is already acceptable: an approved source or a reviewed rewrite keeps the facts and removes the wording. A prompt instruction is unreliable while the biased text is still in the context. Overlap only duplicates text between chunks and removes nothing. A column mask is not a text editor, and an AI Search index cannot be created from a table with column masks.',
 				trap: 'When the source itself is unacceptable, replace or remediate the source rather than asking the model to overlook it.',
+				explanationEs:
+					'La alternativa es alimentar la aplicación con texto que ya sea aceptable: una fuente aprobada o una reescritura revisada conserva los hechos y elimina la redacción problemática. Una instrucción en el prompt no es confiable mientras el texto sesgado siga en el contexto. El overlap solo duplica texto entre chunks y no elimina nada. Una column mask no es un editor de texto, y no se puede crear un índice de AI Search a partir de una tabla con column masks.',
+				trapEs: 'Cuando la fuente misma es inaceptable, reemplázala o corrígela en lugar de pedirle al modelo que la pase por alto.',
 				docs: [`${DOCS}/agents/tutorials/ai-cookbook/quality-data-pipeline-rag`],
 			},
 		],
