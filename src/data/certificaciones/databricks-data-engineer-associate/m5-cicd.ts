@@ -23,6 +23,13 @@ export const m5: QuestionRound[] = [
 					'Use **Pull** with `main` selected, which opens a review request for the branch',
 					'Use **Merge** in the Git dialog to merge the branch into `main` and ask for review afterwards',
 				],
+				stemEs: 'Un data engineer trabaja en una Git folder de Databricks clonada de un repositorio de GitHub. Creó una rama de feature, editó dos notebooks y quiere que el líder del equipo revise el cambio antes de fusionarlo en `main`.\n\n¿Cuál es la forma correcta de que se revise el cambio?',
+				optionsEs: [
+					'Compartir la Git folder con el líder del equipo y pedirle que apruebe el cambio allí antes de hacer commit',
+					'Usar **Commit & Push** para subir la rama y luego abrir el pull request en el proveedor de Git',
+					'Usar **Pull** con `main` seleccionada, lo que abre una solicitud de revisión para la rama',
+					'Usar **Merge** en el diálogo de Git para fusionar la rama en `main` y pedir la revisión después',
+				],
 				answer: 1,
 				explanation:
 					'The Git dialog of a Git folder supports branch operations, Commit & Push, Pull, Merge, Rebase and conflict resolution, but pull requests are created in the Git provider (GitHub, Azure DevOps and others) once the branch has been pushed. Sharing the folder grants access, not a review workflow. Pull only brings remote changes into the folder. Merging locally into `main` skips the review the team lead needs.',
@@ -59,6 +66,13 @@ targets:
 					'An error, because a variable cannot be set both in the target and in the environment',
 					'`staging`, because `BUNDLE_VAR_` has higher precedence than the target value',
 				],
+				stemEs: 'Un bundle define la variable y los targets de abajo. Un job de CI exporta `BUNDLE_VAR_catalog=staging` y luego ejecuta `databricks bundle deploy -t prod`.\n\n¿A qué catálogo se resuelve `${var.catalog}` en este despliegue?',
+				optionsEs: [
+					'`workspace`, porque en el despliegue siempre se usa el valor por defecto',
+					'`main`, porque los valores definidos en el target tienen prioridad sobre las variables de entorno',
+					'Un error, porque una variable no se puede definir a la vez en el target y en el entorno',
+					'`staging`, porque `BUNDLE_VAR_` tiene mayor precedencia que el valor del target',
+				],
 				answer: 3,
 				explanation:
 					'Variable values are resolved in this order, highest first: the `--var` option, the `BUNDLE_VAR_<name>` environment variable, the `variable-overrides.json` file, the variables of the target and, last, the `default`. The environment variable beats the target value, so the deployment uses `staging`. Setting a variable in several places is valid and is how overrides work.',
@@ -79,6 +93,13 @@ targets:
 					'Development targets use a different time zone than the workspace, so the schedule is shifted by a day',
 					'The `[dev jlopez]` prefix disables the job until a workspace admin approves it',
 				],
+				stemEs: 'Un equipo desplegó un bundle en un target `dev` que usa `mode: development`. El job tiene una programación cron, pero el ingeniero nota que nunca arranca a la hora programada. El nombre del job desplegado empieza con `[dev jlopez]`.\n\n¿Qué explica este comportamiento?',
+				optionsEs: [
+					'El modo development pausa las programaciones y los triggers de los recursos desplegados',
+					'El despliegue falló sin avisar, porque la expresión cron solo es válida en modo production',
+					'Los targets de desarrollo usan una zona horaria distinta a la del workspace, así que la programación se desplaza un día',
+					'El prefijo `[dev jlopez]` desactiva el job hasta que un administrador del workspace lo aprueba',
+				],
 				answer: 0,
 				explanation:
 					'In development mode the bundle prefixes resource names with `[dev <user>]` and tags them as dev, and it pauses schedules and triggers so that personal copies do not run on their own. You can start the job with `databricks bundle run`, or set `pause_status: UNPAUSED` on that job or adjust the `trigger_pause_status` preset. Cron expressions are not restricted by mode, there is no approval step and the prefix is only a naming convention.',
@@ -98,6 +119,13 @@ targets:
 					'`databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`, then `databricks bundle summary -t prod`',
 					'`databricks bundle validate -t prod`, then `databricks bundle deploy -t prod`, then `databricks bundle run -t prod <job_key>`',
 					'`databricks bundle destroy -t prod`, then `databricks bundle deploy -t prod`, then `databricks bundle validate -t prod`',
+				],
+				stemEs: 'Un equipo quiere un pipeline de CI que se ejecute cuando se fusiona un pull request en `main`. Debe detectar errores de configuración antes de tocar el workspace, actualizar los recursos de producción y luego lanzar el job nocturno una vez para que el equipo vea el resultado.\n\n¿Qué secuencia de comandos debe ejecutar el pipeline?',
+				optionsEs: [
+					'`databricks bundle run -t prod <job_key>`, luego `databricks bundle deploy -t prod` y luego `databricks bundle validate -t prod`',
+					'`databricks bundle deploy -t prod`, luego `databricks bundle validate -t prod` y luego `databricks bundle summary -t prod`',
+					'`databricks bundle validate -t prod`, luego `databricks bundle deploy -t prod` y luego `databricks bundle run -t prod <job_key>`',
+					'`databricks bundle destroy -t prod`, luego `databricks bundle deploy -t prod` y luego `databricks bundle validate -t prod`',
 				],
 				answer: 2,
 				explanation:
@@ -129,6 +157,13 @@ targets:
 					'The deployment succeeds, but all schedules and triggers in the `prod` target are left paused',
 					'The deployment is automatically redirected to a `dev` target because the current branch is not `main`',
 				],
+				stemEs: 'Un ingeniero despliega el target de abajo desde una rama local llamada `feature/new-kpi` con `databricks bundle deploy -t prod`.\n\n¿Cuál es el resultado?',
+				optionsEs: [
+					'El despliegue no pasa la validación porque la rama actual de Git no coincide con `main`, salvo que se use `--force`',
+					'El despliegue termina bien y el job de producción se ejecuta con el código de la rama de feature',
+					'El despliegue termina bien, pero todas las programaciones y los triggers del target `prod` quedan en pausa',
+					'El despliegue se redirige automáticamente a un target `dev` porque la rama actual no es `main`',
+				],
 				answer: 0,
 				explanation:
 					'Production mode validates that the current Git branch equals the one set in the target. A mismatch stops the deployment, which prevents shipping unreviewed branches to production, and `--force` bypasses the check. Pausing schedules is the behavior of development mode, and bundles never redirect a deployment to another target on their own.',
@@ -153,6 +188,13 @@ targets:
 					'Delete the Git folder and clone the repository again from the workspace root',
 					'Open the Git dialog of the folder, check that the branch is selected and click **Pull**',
 					'Click **Commit & Push** so the remote branch is overwritten with the local state',
+				],
+				stemEs: 'Dos ingenieros trabajan en la misma rama de feature, cada uno en su propia Git folder. Uno de ellos subió un commit nuevo a la rama remota. El otro quiere esos cambios en su Git folder sin perder su estado de trabajo limpio.\n\n¿Qué debe hacer el segundo ingeniero?',
+				optionsEs: [
+					'Ejecutar `databricks bundle deploy` para que el bundle actualice la Git folder',
+					'Borrar la Git folder y volver a clonar el repositorio desde la raíz del workspace',
+					'Abrir el diálogo de Git de la carpeta, comprobar que la rama está seleccionada y hacer clic en **Pull**',
+					'Hacer clic en **Commit & Push** para sobrescribir la rama remota con el estado local',
 				],
 				answer: 2,
 				explanation:
@@ -194,6 +236,13 @@ resources:
 					'It creates a new warehouse called `Shared SQL` in every target during deployment',
 					'It restricts the job so it can run only while the warehouse called `Shared SQL` is running',
 				],
+				stemEs: 'Un bundle usa la variable de abajo en una tarea SQL. El equipo tiene workspaces de dev, test y prod, y los ids de los SQL warehouses son distintos en cada uno. Nadie quiere copiar ids en el YAML.\n\n¿Qué hace el mapeo `lookup`?',
+				optionsEs: [
+					'Guarda el nombre del warehouse en un secret scope que el job lee al ejecutarse',
+					'Resuelve, en el momento del despliegue, el id del warehouse llamado `Shared SQL`',
+					'Crea un warehouse nuevo llamado `Shared SQL` en cada target durante el despliegue',
+					'Restringe el job para que solo se ejecute mientras el warehouse llamado `Shared SQL` está encendido',
+				],
 				answer: 1,
 				explanation:
 					'A lookup variable finds the id of an existing object by its name when the bundle is deployed, so the same YAML works in each workspace even though the ids differ. It does not create the warehouse, it does not touch secrets and it adds no run-time restriction. Bundle variables are resolved at deployment time, not when the job runs.',
@@ -213,6 +262,13 @@ resources:
 					'Use `mode: production` with `run_as` set to a service principal and rely on production mode to keep the triggers paused',
 					'Create a separate bundle for test with its own `databricks.yml` and a branch per environment',
 					'Add `presets` to the test target with `name_prefix: "[test] "` and `trigger_pause_status: PAUSED`',
+				],
+				stemEs: 'Un bundle tiene targets dev y prod. El equipo agrega un target `test` que debe desplegar los mismos jobs con nombres que empiecen por `[test] ` y con todas las programaciones en pausa, para que los despliegues de test no se ejecuten solos. El target no debe usar `mode: development`.\n\n¿Qué configuración encaja mejor?',
+				optionsEs: [
+					'Copiar la definición de cada job en el target test y editar a mano los nombres y las programaciones',
+					'Usar `mode: production` con `run_as` apuntando a un service principal y confiar en que el modo production mantenga los triggers en pausa',
+					'Crear un bundle aparte para test con su propio `databricks.yml` y una rama por entorno',
+					'Agregar `presets` al target test con `name_prefix: "[test] "` y `trigger_pause_status: PAUSED`',
 				],
 				answer: 3,
 				explanation:
@@ -234,6 +290,7 @@ resources:
 					'`databricks bundle generate job --existing-job-id <id>`',
 					'`databricks bundle summary -t <target>`',
 				],
+				stemEs: 'El equipo crea un despliegue temporal del bundle por cada pull request para probar los cambios. Después de fusionar el pull request, estos despliegues, con sus jobs y pipelines, se acumulan en el workspace y aumentan el desorden y el costo.\n\n¿Qué comando de la CLI debe ejecutar el paso de limpieza de CI para cada target temporal?',
 				answer: 0,
 				explanation:
 					'`destroy` deletes the jobs, pipelines and artifacts that the bundle deployed to the target, and it prompts for confirmation unless you pass `--auto-approve`, which is what a CI step needs. Validate only checks the configuration, summary only lists what is deployed and generate creates YAML from an existing resource.',
@@ -253,6 +310,13 @@ resources:
 					'A service principal with workload identity federation (OIDC) between GitHub and Databricks',
 					'A service principal with an OAuth client secret stored as a GitHub secret',
 					'An interactive `databricks auth login` browser flow approved by an engineer on each run',
+				],
+				stemEs: 'Un workflow de GitHub Actions despliega un bundle en producción. La política de seguridad exige que el workflow se autentique con una identidad no humana y que no se guarde ninguna credencial de Databricks de larga duración en los secretos de GitHub.\n\n¿Qué método de autenticación cumple estos requisitos?',
+				optionsEs: [
+					'Un personal access token del líder técnico guardado como secreto de GitHub',
+					'Un service principal con workload identity federation (OIDC) entre GitHub y Databricks',
+					'Un service principal con un client secret de OAuth guardado como secreto de GitHub',
+					'Un flujo interactivo de `databricks auth login` en el navegador, aprobado por un ingeniero en cada ejecución',
 				],
 				answer: 1,
 				explanation:

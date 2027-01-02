@@ -15,6 +15,13 @@ export const m4: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A job has two parallel tasks, `load_orders` and `load_customers`, and a final task `release_lock` that frees a shared resource. The lock must be released every time the job runs, even when one or both loads fail.\n\nWhich Run if condition should the data engineer set on `release_lock`?',
 				options: ['All succeeded', 'At least one failed', 'All done', 'None failed'],
+				stemEs: 'Un job tiene dos tareas en paralelo, `load_orders` y `load_customers`, y una tarea final `release_lock` que libera un recurso compartido. El bloqueo debe liberarse cada vez que se ejecuta el job, incluso si falla una de las cargas o ambas.\n\n¿Qué condición Run if debe configurar el data engineer en `release_lock`?',
+				optionsEs: [
+					'All succeeded (todas terminaron bien)',
+					'At least one failed (al menos una falló)',
+					'All done (todas terminaron)',
+					'None failed (ninguna falló)',
+				],
 				answer: 2,
 				explanation:
 					'All done runs the task after every dependency has finished, whatever the outcome, which is what a cleanup step needs. All succeeded (the default) and None failed would mark the task Upstream failed when a load fails, so the lock would stay held. At least one failed would skip the task (Excluded) on a fully successful run, so the lock would be released only on failures.',
@@ -52,6 +59,13 @@ export const m4: QuestionRound[] = [
 					'`transform` runs with partial data; `alert_on_failure` and `cleanup` run',
 					'`transform`, `alert_on_failure` and `cleanup` are all Upstream failed',
 				],
+				stemEs: 'Un job está definido como sigue. La tarea `ingest` falla durante una ejecución.\n\n¿Qué afirmación describe lo que ocurre con las demás tareas?',
+				optionsEs: [
+					'`transform` queda en Upstream failed; `alert_on_failure` y `cleanup` se ejecutan',
+					'`transform` queda en Upstream failed; `alert_on_failure` queda en Excluded y `cleanup` se ejecuta',
+					'`transform` se ejecuta con datos parciales; `alert_on_failure` y `cleanup` se ejecutan',
+					'`transform`, `alert_on_failure` y `cleanup` quedan todas en Upstream failed',
+				],
 				answer: 0,
 				explanation:
 					'`transform` uses the default Run if (All succeeded), so it is marked Upstream failed and does not run. A task marked Upstream failed counts as failed for its dependents, so `alert_on_failure` (At least one failed) is satisfied and runs. `cleanup` (All done) always runs once its dependency has finished. Only a Run if of All succeeded, At least one succeeded or None failed produces Upstream failed when unmet, and the failure-based conditions produce Excluded instead.',
@@ -71,6 +85,13 @@ export const m4: QuestionRound[] = [
 					'Store the count in a global Python variable that `transform` imports from the `ingest` notebook and checks',
 					'Add a For each task that iterates over the row count and nest `transform` inside it as the repeated task',
 					'Publish the count with `dbutils.jobs.taskValues.set` and check it in an If/else task before `transform`',
+				],
+				stemEs: 'Una tarea de notebook llamada `ingest` carga registros nuevos y debe informar al resto del job cuántas filas cargó. El siguiente paso debe ejecutar la tarea `transform` solo cuando haya llegado al menos una fila nueva.\n\n¿Qué diseño lo implementa con funcionalidades de Lakeflow Jobs?',
+				optionsEs: [
+					'Escribir el conteo en un widget en `ingest` y hacer que `transform` lea ese mismo widget antes de procesar los datos',
+					'Guardar el conteo en una variable global de Python que `transform` importa del notebook `ingest` y revisa',
+					'Agregar una tarea For each que itera sobre el conteo de filas y anidar `transform` dentro como tarea repetida',
+					'Publicar el conteo con `dbutils.jobs.taskValues.set` y comprobarlo en una tarea If/else antes de `transform`',
 				],
 				answer: 3,
 				explanation:
@@ -92,6 +113,13 @@ export const m4: QuestionRound[] = [
 					'Set max concurrent runs to 200 so every file in a batch is processed by its own parallel run',
 					'Switch to a continuous trigger so the job stays active and never stops polling the volume',
 				],
+				stemEs: 'Un socio sube un lote de 200 archivos CSV a un volumen de Unity Catalog. Los archivos llegan uno tras otro durante unos tres minutos, varias veces al día y a horas impredecibles. Un trigger de llegada de archivos inicia el job, pero cada lote provoca muchas ejecuciones que procesan solo unos pocos archivos cada una.\n\n¿Qué cambio debe hacer el data engineer?',
+				optionsEs: [
+					'Reemplazar el trigger de llegada de archivos por uno programado que ejecute el job cada minuto',
+					'Poner **Wait after last change in seconds** en un valor mayor que el intervalo entre archivos de un lote',
+					'Poner el máximo de ejecuciones concurrentes en 200 para que cada archivo del lote lo procese su propia ejecución en paralelo',
+					'Cambiar a un trigger continuo para que el job siga activo y nunca deje de consultar el volumen',
+				],
 				answer: 1,
 				explanation:
 					'Wait after last change delays the run until no new file has arrived for the configured time, and each new file resets the timer, so a whole batch is processed in one run. A scheduled trigger every minute would still split the batch and run when nothing arrived. More concurrency multiplies the number of small runs. A continuous trigger keeps a run active permanently and costs compute between batches.',
@@ -111,6 +139,13 @@ export const m4: QuestionRound[] = [
 					'A file arrival trigger on the storage path of the `orders` table',
 					'A table update trigger on both tables set to **All tables are updated**',
 					'A table update trigger on both tables set to **Any table is updated**',
+				],
+				stemEs: 'Un job de reportes debe actualizar una tabla de resumen solo después de que dos tablas de Unity Catalog, `main.sales.orders` y `main.sales.refunds`, hayan sido actualizadas por pipelines de origen que pertenecen a otros equipos. Los dos pipelines terminan cada día a horas distintas e impredecibles.\n\n¿Qué configuración de trigger debe usar el data engineer?',
+				optionsEs: [
+					'Un trigger programado a la hora más tardía en que haya terminado alguna vez cualquiera de los pipelines',
+					'Un trigger de llegada de archivos en la ruta de almacenamiento de la tabla `orders`',
+					'Un trigger de actualización de tabla sobre ambas tablas, configurado en **All tables are updated** (todas las tablas se actualizaron)',
+					'Un trigger de actualización de tabla sobre ambas tablas, configurado en **Any table is updated** (cualquier tabla se actualizó)',
 				],
 				answer: 2,
 				explanation:
@@ -145,6 +180,13 @@ export const m4: QuestionRound[] = [
 					'Set `run_if: ALL_DONE` on the nested task to start all iterations at once',
 					'Replace `{{input}}` with `{{job.parameters.region}}` so iterations share one value',
 				],
+				stemEs: 'La siguiente tarea For each carga 6 regiones, y cada iteración tarda unos 5 minutos. La ejecución tarda aproximadamente 30 minutos. El equipo quiere que termine mucho más rápido sin cambiar el notebook.\n\n¿Qué debe cambiar el data engineer?',
+				optionsEs: [
+					'Aumentar `concurrency` para que varias iteraciones se ejecuten a la vez',
+					'Agregar `max_retries: 12` a la tarea anidada para que procese más regiones por intento',
+					'Poner `run_if: ALL_DONE` en la tarea anidada para iniciar todas las iteraciones a la vez',
+					'Reemplazar `{{input}}` por `{{job.parameters.region}}` para que las iteraciones compartan un solo valor',
+				],
 				answer: 0,
 				explanation:
 					'For each runs its iterations one at a time by default (concurrency 1). Raising concurrency runs several iterations in parallel, up to the configured limit. Retries only repeat failed attempts. Run if controls dependency conditions, not parallelism within a loop. Using a single job parameter would make every iteration load the same region and defeat the loop.',
@@ -164,6 +206,13 @@ export const m4: QuestionRound[] = [
 					'A run duration warning threshold of 45 minutes and a timeout of 3 hours',
 					'A run duration warning threshold of 3 hours and a timeout of 45 minutes',
 					'A timeout of 3 hours on the job and a continuous trigger',
+				],
+				stemEs: 'Una tarea suele tardar 20 minutos. El equipo quiere un correo cuando una ejecución supere los 45 minutos, pero la ejecución debe poder terminar por sí sola. Otra regla dice que la tarea debe detenerse si pasa de 3 horas.\n\n¿Qué configuración cumple ambos requisitos?',
+				optionsEs: [
+					'Un timeout de 45 minutos y reintentos activados',
+					'Un umbral de advertencia de duración de 45 minutos y un timeout de 3 horas',
+					'Un umbral de advertencia de duración de 3 horas y un timeout de 45 minutos',
+					'Un timeout de 3 horas en el job y un trigger continuo',
 				],
 				answer: 1,
 				explanation:
@@ -189,6 +238,13 @@ export const m4: QuestionRound[] = [
 					'Set Run if to All done on the downstream task so it ignores the failure',
 					'Configure retries on that task with a minimum interval between attempts',
 					'Replace the scheduled trigger with a continuous trigger',
+				],
+				stemEs: 'Una tarea llama a una API REST externa que de vez en cuando devuelve HTTP 503 durante unos minutos y luego se recupera. Cuando la tarea falla, un ingeniero vuelve a ejecutar a mano todo el job por la mañana. El equipo quiere que estos fallos transitorios se manejen automáticamente, sin volver a ejecutar las tareas que salieron bien.\n\n¿Qué configuración debe aplicar el data engineer?',
+				optionsEs: [
+					'Subir el máximo de ejecuciones concurrentes para que una segunda ejecución absorba el fallo',
+					'Poner Run if en All done en la tarea siguiente para que ignore el fallo',
+					'Configurar reintentos en esa tarea con un intervalo mínimo entre intentos',
+					'Reemplazar el trigger programado por un trigger continuo',
 				],
 				answer: 2,
 				explanation:
@@ -227,6 +283,13 @@ export const m4: QuestionRound[] = [
 					'Both `transform` and `log_empty` run, since both depend on `has_data`',
 					'`has_data` evaluates to false, so `log_empty` runs and `transform` does not run',
 				],
+				stemEs: 'Un job contiene las tareas de abajo. La tarea `ingest` publica `row_count` = 0 en esta ejecución.\n\n¿Qué resultado es correcto?',
+				optionsEs: [
+					'`transform` se ejecuta porque `ingest` terminó bien, y `log_empty` queda en Upstream failed',
+					'El job falla porque la condición resultó falsa',
+					'Se ejecutan `transform` y `log_empty`, ya que ambas dependen de `has_data`',
+					'`has_data` resulta falsa, así que `log_empty` se ejecuta y `transform` no',
+				],
 				answer: 3,
 				explanation:
 					'The condition 0 > 0 is false, so only the dependents attached to the false outcome run. The tasks on the true branch are not executed, and a false result is a normal outcome, not a failure of the job or of the condition task. Each dependent is bound to one outcome, so they do not both run.',
@@ -246,6 +309,13 @@ export const m4: QuestionRound[] = [
 					'One notebook task that calls the pipeline, the query and the dashboard in order through REST API calls',
 					'Three separate jobs scheduled 30 minutes apart so each one finds the data ready',
 					'A dashboard task first, so it caches the results, followed by the pipeline and SQL tasks',
+				],
+				stemEs: 'Cada noche un equipo debe (1) ejecutar un pipeline de Lakeflow que actualiza tablas silver, (2) ejecutar una consulta SQL que construye una tabla gold de resumen con los resultados y (3) actualizar un dashboard de AI/BI y enviar una captura a los suscriptores. Cada paso necesita que el anterior termine con éxito.\n\n¿Cómo debe construir el job el data engineer?',
+				optionsEs: [
+					'Una tarea de pipeline, luego una tarea de consulta SQL que depende de ella y luego una tarea de dashboard que depende de la tarea SQL',
+					'Una sola tarea de notebook que llama en orden al pipeline, la consulta y el dashboard mediante llamadas a la API REST',
+					'Tres jobs separados, programados con 30 minutos de diferencia para que cada uno encuentre los datos listos',
+					'Primero una tarea de dashboard, para que guarde en caché los resultados, seguida de las tareas de pipeline y SQL',
 				],
 				answer: 0,
 				explanation:
@@ -267,6 +337,13 @@ export const m4: QuestionRound[] = [
 					'Repair run on the failed run, which reruns task 6 and its dependents',
 					'Enable retries on task 6 and wait for the next scheduled run',
 				],
+				stemEs: 'Un job tiene ocho tareas y tarda cuatro horas. La tarea 6 falló porque a un service principal le faltaba un permiso. Un administrador ya corrigió el permiso, y las tareas 1 a 5 terminaron con éxito. Las tareas 7 y 8 dependen de la tarea 6.\n\n¿Qué acción vuelve a ejecutar la menor cantidad de trabajo?',
+				optionsEs: [
+					'Run now, para que todas las tareas se ejecuten de nuevo con los mismos parámetros',
+					'Clonar el job y borrar las tareas 1 a 5 de la copia',
+					'Repair run sobre la ejecución fallida, que vuelve a ejecutar la tarea 6 y las que dependen de ella',
+					'Activar reintentos en la tarea 6 y esperar a la siguiente ejecución programada',
+				],
 				answer: 2,
 				explanation:
 					'Repair run re-executes the unsuccessful tasks and the tasks that depend on them (6, 7 and 8) and keeps the results of tasks that already succeeded. Run now starts a brand new run with all eight tasks. Cloning creates a different job and loses the run history. Adding retries only affects future runs and does not repair the current one.',
@@ -286,6 +363,13 @@ export const m4: QuestionRound[] = [
 					'Set max concurrent runs to 5 so up to five runs can overlap safely',
 					'Disable queueing so extra runs are skipped and the table is protected',
 					'Replace the schedule with a manual trigger started by the team',
+				],
+				stemEs: 'Un job está programado cada 10 minutos. Algunas ejecuciones tardan 20 minutos, así que una nueva ejecución programada empieza mientras la anterior todavía escribe en la misma tabla Delta. El equipo quiere que las ejecuciones no se solapen y no quiere perder las ejecuciones programadas.\n\n¿Qué configuración debe usar el data engineer?',
+				optionsEs: [
+					'Mantener el máximo de ejecuciones concurrentes en 1 y activar la cola (queueing) del job',
+					'Poner el máximo de ejecuciones concurrentes en 5 para que hasta cinco se solapen de forma segura',
+					'Desactivar la cola para que las ejecuciones adicionales se omitan y la tabla quede protegida',
+					'Reemplazar la programación por un trigger manual que inicia el equipo',
 				],
 				answer: 0,
 				explanation:
@@ -316,6 +400,13 @@ export const m4: QuestionRound[] = [
 					'30 minutes, because the timeout applies to each of the 3 attempts',
 					'Without limit, because `retry_on_timeout` disables the timeout',
 				],
+				stemEs: 'Una tarea está configurada como sigue, y el notebook anidado siempre se queda colgado y nunca termina.\n\n¿Cuánto tiempo como máximo puede seguir ejecutándose esta tarea antes de que la plataforma desista, sin contar la espera entre intentos?',
+				optionsEs: [
+					'10 minutos, porque el timeout se aplica a toda la tarea, incluidos los reintentos',
+					'20 minutos, porque solo los reintentos están sujetos al timeout',
+					'30 minutos, porque el timeout se aplica a cada uno de los 3 intentos',
+					'Sin límite, porque `retry_on_timeout` desactiva el timeout',
+				],
 				answer: 2,
 				explanation:
 					'The timeout applies to each attempt. With `retry_on_timeout: true`, a timed out attempt is retried, giving 1 original attempt plus 2 retries, each of at most 10 minutes. Retries do not extend a single attempt, and `retry_on_timeout` only decides whether a timeout triggers a retry. It does not remove the timeout. With the default (`false`), the first timeout would end the task as Timed Out.',
@@ -331,6 +422,13 @@ export const m4: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A team runs a Structured Streaming query that must be active around the clock to keep a bronze table within seconds of the source. They want it to restart automatically after any failure, without anyone starting it by hand, and without a schedule that could leave gaps between runs.\n\nWhich trigger type should the data engineer choose?',
 				options: ['Scheduled', 'File arrival', 'Table update', 'Continuous'],
+				stemEs: 'Un equipo ejecuta una consulta de Structured Streaming que debe estar activa las 24 horas para mantener una tabla bronze a segundos del origen. Quieren que se reinicie automáticamente tras cualquier fallo, sin que nadie la inicie a mano y sin una programación que pueda dejar huecos entre ejecuciones.\n\n¿Qué tipo de trigger debe elegir el data engineer?',
+				optionsEs: [
+					'Scheduled (programado)',
+					'File arrival (llegada de archivos)',
+					'Table update (actualización de tabla)',
+					'Continuous (continuo)',
+				],
 				answer: 3,
 				explanation:
 					'A continuous trigger keeps one run of the job active at all times and starts a new one when the run ends or fails, so there are no gaps. A scheduled trigger starts discrete runs and a frequent cron still leaves gaps and restarts overhead. File arrival and table update fire per event and end after processing, and a table update trigger on the bronze table would also create a loop with the job that writes to it.',

@@ -1030,6 +1030,53 @@ a.cert-mod-row:hover {
 .q-stem p:last-child {
 	font-weight: 600;
 }
+/* Traducción opcional: el inglés siempre queda a la vista. */
+.q-translate {
+	margin: 0.1rem 0 0.8rem;
+	padding: 0.4rem 0.8rem;
+	border-radius: 8px;
+	border: 1px solid var(--c-border-strong);
+	background: transparent;
+	color: var(--c-ink);
+	font: 600 0.82rem 'Inter', sans-serif;
+	cursor: pointer;
+}
+.q-translate:hover {
+	border-color: var(--c-accent);
+}
+.q-translate:focus-visible {
+	outline: 2px solid var(--c-accent);
+	outline-offset: 2px;
+}
+.q-es,
+.q-translate .when-on,
+.show-es .q-translate .when-off {
+	display: none;
+}
+.show-es .q-es {
+	display: block;
+}
+.show-es .q-translate .when-on {
+	display: inline;
+}
+.q-stem-es {
+	margin-bottom: 0.9rem;
+	padding: 0.75rem 0.9rem;
+	border-radius: 10px;
+	background: var(--c-surface-2);
+	color: var(--c-ink);
+	font-size: 0.93rem;
+	overflow-wrap: anywhere;
+}
+.q-stem-es p:last-child {
+	margin-bottom: 0;
+	font-weight: 600;
+}
+.q-opt-es {
+	margin-top: 0.3rem;
+	color: var(--c-muted);
+	font-size: 0.88rem;
+}
 .q-code pre.astro-code {
 	margin: 0.2rem 0 0.8rem;
 	font-size: 0.82rem;

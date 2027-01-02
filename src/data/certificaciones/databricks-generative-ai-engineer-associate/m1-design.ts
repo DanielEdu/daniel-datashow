@@ -38,6 +38,13 @@ export const m1: QuestionRound[] = [
 					'Pass a `response_format` of type `json_object` and keep the current prompt exactly as it is',
 					'Add an MLflow `Guidelines` judge that fails every response that is not valid JSON',
 				],
+				stemEs: 'Una aplicación de soporte envía cada correo de un cliente a un modelo de chat de Foundation Model APIs y analiza la respuesta con `json.loads` antes de escribirla en una tabla. La tabla exige `category` (uno de `billing`, `shipping`, `technical`) y `urgency` (un entero). El prompt actual dice "Answer in JSON". Algunas respuestas empiezan con una frase introductoria y otras usan nombres de clave distintos, así que el job falla.\n\nEl modelo elegido admite salidas estructuradas. ¿Qué cambio produce de forma más confiable una salida con la estructura requerida?',
+				optionsEs: [
+					'Bajar la temperatura a 0 y agregar "Be concise and consistent in every answer" al system prompt',
+					'Pasar un `response_format` de tipo `json_schema` con `category` como enum y `urgency` como entero',
+					'Pasar un `response_format` de tipo `json_object` y dejar el prompt actual exactamente como está',
+					'Agregar un judge `Guidelines` de MLflow que repruebe toda respuesta que no sea JSON válido',
+				],
 				answer: 1,
 				explanation:
 					'A `json_schema` response format tells the model which keys, types and allowed values to produce, which is exactly the contract the table needs. A temperature of 0 reduces variation but does not enforce any structure. `json_object` asks for a JSON object without a schema, so key names and value types can still differ. A judge measures quality after the answer exists; it does not change what the model returns.',
@@ -59,6 +66,14 @@ export const m1: QuestionRound[] = [
 					'Machine translation',
 					'Text embedding',
 				],
+				stemEs: 'Un equipo legal recibe contratos de proveedores. Para cada contrato, una aplicación debe (1) registrar en una tabla el nombre de la contraparte y la fecha de vigencia, y (2) mostrar al gestor de contratos un resumen de cinco líneas de las obligaciones.\n\n¿Qué DOS tareas de modelo debe seleccionar el Generative AI Engineer?',
+				optionsEs: [
+					'Extracción de entidades (información)',
+					'Clasificación de texto',
+					'Resumen',
+					'Traducción automática',
+					'Embedding de texto',
+				],
 				answer: [0, 2],
 				explanation:
 					'Pulling specific fields such as a name and a date out of free text is extraction (for example with `ai_extract`), and condensing the obligations into a few lines is summarization. Classification assigns one of a fixed set of labels, and names and dates are not a fixed set. Translation changes the language, which nobody asked for. Embeddings produce vectors used for similarity search, not fields or readable text.',
@@ -78,6 +93,13 @@ export const m1: QuestionRound[] = [
 					'Retriever → chat model → prompt template → output parser',
 					'Retriever → prompt template → chat model → output parser',
 					'Output parser → retriever → prompt template → chat model',
+				],
+				stemEs: 'Un Generative AI Engineer construye una cadena RAG sobre documentos guardados en un índice de Databricks AI Search. La entrada es la pregunta de un usuario como string. La salida debe ser un objeto de Python con los campos `answer` y `sources`.\n\n¿Qué secuencia de componentes de la cadena produce esto?',
+				optionsEs: [
+					'Plantilla de prompt → modelo de chat → retriever → output parser',
+					'Retriever → modelo de chat → plantilla de prompt → output parser',
+					'Retriever → plantilla de prompt → modelo de chat → output parser',
+					'Output parser → retriever → plantilla de prompt → modelo de chat',
 				],
 				answer: 2,
 				explanation:
@@ -99,6 +121,13 @@ export const m1: QuestionRound[] = [
 					'Input: claim file text plus the escalation rules. Output: one embedding vector per claim file, stored in a Delta table',
 					'Input: claim file text only. Output: a shorter version of the file that the adjuster reads to make the decision',
 				],
+				stemEs: 'Una aseguradora dice: "Los ajustadores tardan demasiado leyendo expedientes de siniestros para decidir cuáles necesitan una revisión sénior". Las reglas de escalamiento están escritas en un documento de política.\n\n¿Qué descripción de entradas y salidas del pipeline de IA se ajusta a este objetivo?',
+				optionsEs: [
+					'Entrada: texto del expediente más las reglas de escalamiento. Salida: ID del siniestro, un indicador sí/no de escalamiento y la regla que lo justifica',
+					'Entrada: una pregunta libre escrita por el ajustador. Salida: una respuesta conversacional sobre la práctica de seguros en general',
+					'Entrada: texto del expediente más las reglas de escalamiento. Salida: un vector de embedding por expediente, guardado en una tabla Delta',
+					'Entrada: solo el texto del expediente. Salida: una versión más corta del expediente que el ajustador lee para decidir',
+				],
 				answer: 0,
 				explanation:
 					'The business decision is "does this claim need senior review?", so the pipeline needs the claim plus the rules and must return a structured, justified decision. A general chatbot does not evaluate any claim. An embedding is an intermediate representation that answers nothing by itself. A summary of the claim alone shortens the reading but leaves the adjuster applying the rules by hand, and the pipeline never sees them.',
@@ -119,6 +148,7 @@ export const m1: QuestionRound[] = [
 					'`issue_refund` → `lookup_order` → `search_refund_policy` → `send_confirmation`',
 					'`lookup_order` → `search_refund_policy` → `issue_refund` → `send_confirmation`',
 				],
+				stemEs: 'Un agente gestiona solicitudes de reembolso con cuatro herramientas:\n\n- `lookup_order` devuelve los ítems, la categoría de producto, el precio y la fecha de compra de un ID de pedido\n- `search_refund_policy` recupera el texto de la política de reembolsos de una categoría de producto\n- `issue_refund` devuelve el dinero al cliente\n- `send_confirmation` envía el resultado por correo al cliente\n\nUn reembolso solo debe emitirse cuando la política lo permite para esa compra concreta. ¿En qué orden se deben usar las herramientas?',
 				answer: 3,
 				explanation:
 					'Knowledge is gathered before acting: the order provides the category and purchase date, the category drives the policy search, and only then can the refund be decided and executed, followed by the confirmation. Every other order issues the refund before both the order and the policy are known, and searching the policy before looking up the order means the product category is still unknown.',
@@ -138,6 +168,13 @@ export const m1: QuestionRound[] = [
 					'Knowledge Assistant, using the volume as its knowledge source',
 					'Multiagent Supervisor, with a Genie Agent over the employee table as its only subagent',
 					'A custom LangGraph agent with its own retriever, built with the Agent Bricks CLI',
+				],
+				stemEs: 'Un departamento de RR. HH. quiere que los empleados hagan preguntas sobre políticas de beneficios guardadas como archivos PDF en un volumen de Unity Catalog. Las respuestas deben incluir citas, los especialistas de RR. HH. deben poder mejorar el comportamiento con comentarios en lenguaje natural, y el equipo no quiere escribir código.\n\n¿Qué producto de Agent Bricks resuelve esto con el menor esfuerzo?',
+				optionsEs: [
+					'Information Extraction, con un campo del esquema por cada tema de la política de beneficios',
+					'Knowledge Assistant, usando el volumen como fuente de conocimiento',
+					'Multiagent Supervisor, con un Genie Agent sobre la tabla de empleados como único subagente',
+					'Un agente LangGraph a medida con su propio retriever, construido con la CLI de Agent Bricks',
 				],
 				answer: 1,
 				explanation:
@@ -164,6 +201,13 @@ export const m1: QuestionRound[] = [
 					'State the exact line format, require nothing else in the reply and include a few correct examples',
 					'Raise `max_tokens` so that the model has enough room to format its answer properly',
 				],
+				stemEs: 'Una herramienta de monitoreo lee etiquetas de incidentes escritas por un LLM. Cada etiqueta debe ser una sola línea con el formato `SEV<1-4>|<component>|<short cause>`. El modelo suele agregar explicaciones o cambiar el orden de las partes. La herramienta no acepta JSON.\n\n¿Qué cambio en el prompt debe probar primero el Generative AI Engineer?',
+				optionsEs: [
+					'Pedir al modelo que piense paso a paso y explique la severidad elegida antes de escribir la etiqueta',
+					'Recuperar de un índice el manual de usuario de la herramienta de monitoreo y agregarlo a cada prompt',
+					'Indicar el formato exacto de la línea, exigir que la respuesta no tenga nada más e incluir unos pocos ejemplos correctos',
+					'Subir `max_tokens` para que el modelo tenga espacio suficiente para dar formato a su respuesta',
+				],
 				answer: 2,
 				explanation:
 					'An explicit format specification plus a few input/output examples (few-shot) is the direct way to get a custom text format. Step-by-step reasoning adds exactly the extra text that breaks the parser. A whole manual adds noise and cost without showing the expected line. `max_tokens` only caps the length of the reply; it does not shape it.',
@@ -184,6 +228,13 @@ export const m1: QuestionRound[] = [
 					'Named entity recognition',
 					'Text embedding for semantic similarity',
 				],
+				stemEs: 'Un fabricante guarda años de reclamos de garantía escritos en texto libre. Cuando llega un reclamo nuevo, los ingenieros quieren ver los cinco casos anteriores más parecidos, aunque los clientes hayan usado otras palabras.\n\n¿Qué tarea de modelo es el núcleo de esta funcionalidad?',
+				optionsEs: [
+					'Clasificación de texto',
+					'Resumen',
+					'Reconocimiento de entidades nombradas',
+					'Embedding de texto para similitud semántica',
+				],
 				answer: 3,
 				explanation:
 					'An embedding model turns each complaint into a vector, and a similarity search (for example with Databricks AI Search) returns the nearest past cases regardless of wording. Classification assigns predefined labels, and sharing a label does not rank cases by similarity. Summarization shortens one text. Named entity recognition pulls out names such as parts or places, which does not compare meaning.',
@@ -203,6 +254,13 @@ export const m1: QuestionRound[] = [
 					'An output parser after the LLM that rejects any answer that does not contain a price',
 					'A reranker after the retriever that reorders the documents returned for the follow-up question',
 					'A step in the indexing pipeline that doubles the chunk size so each chunk covers more products',
+				],
+				stemEs: 'Un chatbot de productos es una cadena de retriever, plantilla de prompt y LLM. Las primeras preguntas funcionan bien, pero las de seguimiento, como "and how much does the bigger one cost?" ("¿y cuánto cuesta el más grande?"), recuperan documentos no relacionados. El historial de la conversación ya se pasa al prompt final.\n\n¿Qué componente debe agregar el ingeniero?',
+				optionsEs: [
+					'Un paso de reescritura de la consulta antes del retriever, que convierta el seguimiento y el historial en una pregunta independiente',
+					'Un output parser después del LLM que rechace cualquier respuesta que no contenga un precio',
+					'Un reranker después del retriever que reordene los documentos devueltos para la pregunta de seguimiento',
+					'Un paso en el pipeline de indexación que duplique el tamaño de los chunks para que cada uno cubra más productos',
 				],
 				answer: 0,
 				explanation:
@@ -225,6 +283,14 @@ export const m1: QuestionRound[] = [
 					'Output: a short answer that cites the fee schedule section it came from',
 					'Output: a newly fine-tuned model for each account type after every call',
 				],
+				stemEs: 'Un banco le dice al equipo de ingeniería: "Durante una llamada, nuestro personal debe responder rápido preguntas sobre comisiones, y cumplimiento debe poder verificar cada respuesta". Las comisiones varían según el tipo de cuenta y se publican en documentos de tarifas.\n\n¿Qué DOS afirmaciones deben formar parte de la definición de entradas y salidas del pipeline?',
+				optionsEs: [
+					'Entrada: la pregunta del empleado junto con el tipo de cuenta de quien llama',
+					'Salida: el embedding de la pregunta, devuelto al empleado para su revisión',
+					'Entrada: las grabaciones de audio de todas las llamadas atendidas durante el mes anterior',
+					'Salida: una respuesta corta que cita la sección del documento de tarifas de donde proviene',
+					'Salida: un modelo recién ajustado con fine-tuning para cada tipo de cuenta después de cada llamada',
+				],
 				answer: [0, 3],
 				explanation:
 					'The answer depends on the account type, so it must be an input along with the question, and "compliance must check every answer" requires citing the source section. An embedding is an internal step that no person can use. Old call recordings are not what the pipeline receives when a question is asked. Producing a model per call is not an output of an answering pipeline.',
@@ -244,6 +310,13 @@ export const m1: QuestionRound[] = [
 					'Give the function and its parameter descriptive names and comments that say when to use it',
 					'Register the logic of the function as a new model version in Unity Catalog',
 					'Grant the end users `ALL PRIVILEGES` on the schema that contains the function',
+				],
+				stemEs: 'Un agente tiene como herramienta una función de Unity Catalog, `main.sales.f1(x STRING)`, que devuelve el estado actual de envío de un pedido. En las trazas, el agente nunca la llama y responde las preguntas de envío con conocimiento general.\n\n¿Cuál es la mejor primera corrección?',
+				optionsEs: [
+					'Aumentar la temperatura del modelo para que el agente explore más a menudo sus herramientas disponibles',
+					'Dar a la función y a sus parámetros nombres descriptivos y comentarios que digan cuándo usarla',
+					'Registrar la lógica de la función como una nueva versión de modelo en Unity Catalog',
+					'Otorgar a los usuarios finales `ALL PRIVILEGES` en el esquema que contiene la función',
 				],
 				answer: 1,
 				explanation:
@@ -265,6 +338,14 @@ export const m1: QuestionRound[] = [
 					'Multiagent Supervisor, to route each question to the right subagent',
 					'Document Parsing on its own, to produce the vendor, amount and date columns',
 					'Text Classification, to route each question and run it against the chosen source',
+				],
+				stemEs: 'Una empresa tiene dos necesidades:\n\n1. Convertir miles de facturas de proveedores de un volumen de Unity Catalog en una tabla con proveedor, monto total y fecha de vencimiento.\n2. Dar a los gerentes un único chat que envíe cada pregunta a un Genie Agent sobre tablas de gasto o a un agente existente que responde a partir de documentos de contratos.\n\n¿Qué DOS productos de Agent Bricks debe usar el ingeniero?',
+				optionsEs: [
+					'Information Extraction, para producir la tabla de facturas a partir de un esquema definido',
+					'Knowledge Assistant, como único punto de entrada que consulta tanto las tablas como los contratos',
+					'Multiagent Supervisor, para enrutar cada pregunta al subagente correcto',
+					'Document Parsing por sí solo, para producir las columnas de proveedor, monto y fecha',
+					'Text Classification, para enrutar cada pregunta y ejecutarla contra la fuente elegida',
 				],
 				answer: [0, 2],
 				explanation:

@@ -12,6 +12,7 @@ const { q, lang } = Astro.props;
 const answers = ([] as number[]).concat(q.answer);
 const explanation = (lang === 'es' && q.explanationEs) || q.explanation;
 const trap = (lang === 'es' && q.trapEs) || q.trap;
+const canTranslate = lang === 'es' && !!q.stemEs;
 const L =
 	lang === 'es'
 		? { why: 'Por qué', trap: 'Trampa', pick: (n: number) => `Elige ${n} respuestas` }
@@ -20,6 +21,17 @@ const L =
 
 <div class="q-body">
 	<div class="q-stem" set:html={paragraphs(q.stem)} />
+	{
+		canTranslate && (
+			<>
+				<button type="button" class="q-translate" data-translate aria-expanded="false">
+					<span class="when-off">Traducir pregunta</span>
+					<span class="when-on">Ocultar traducción</span>
+				</button>
+				<div class="q-es q-stem-es" set:html={paragraphs(q.stemEs!)} />
+			</>
+		)
+	}
 	{answers.length > 1 && <p class="q-pick">{L.pick(answers.length)}</p>}
 	{
 		q.code && (
@@ -38,7 +50,10 @@ const L =
 			q.options.map((o, oi) => (
 				<button type="button" class="q-opt" data-i={oi} aria-pressed="false">
 					<span class="q-letter">{'ABCDE'[oi]}</span>
-					<span class="q-text" set:html={inlineMd(o)} />
+					<span class="q-text">
+						<span set:html={inlineMd(o)} />
+						{canTranslate && q.optionsEs?.[oi] && <span class="q-es q-opt-es" set:html={inlineMd(q.optionsEs[oi])} />}
+					</span>
 				</button>
 			))
 		}
@@ -71,3 +86,20 @@ const L =
 		<p class="q-objective">{q.objective}</p>
 	</div>
 </div>
+
+<script>
+	// Muestra u oculta la traducción. En el simulacro cada tarjeta es una copia de la del pool:
+	// se marcan todas las copias para que la traducción siga abierta al elegir una opción.
+	document.addEventListener('click', (e) => {
+		const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-translate]');
+		const q = btn?.closest<HTMLElement>('.q');
+		if (!q) return;
+		const open = !q.classList.contains('show-es');
+		const root = q.closest<HTMLElement>('[data-mock]');
+		const same = root ? Array.from(root.querySelectorAll<HTMLElement>('.q')).filter((x) => x.dataset.id === q.dataset.id) : [q];
+		same.forEach((x) => {
+			x.classList.toggle('show-es', open);
+			x.querySelector('[data-translate]')!.setAttribute('aria-expanded', String(open));
+		});
+	});
+</script>

@@ -122,7 +122,8 @@ const L =
 			retryBtn.hidden = true;
 			submitBtn.hidden = mode !== 'exam';
 			items.forEach((q) => {
-				q.classList.remove('answered', 'ok', 'ko', 'graded');
+				q.classList.remove('answered', 'ok', 'ko', 'graded', 'show-es');
+				q.querySelector('[data-translate]')?.setAttribute('aria-expanded', 'false');
 				q.querySelector<HTMLElement>('.q-feedback')!.hidden = true;
 				const box = q.querySelector<HTMLElement>('.q-opts')!;
 				const opts = shuffle(Array.from(box.querySelectorAll<HTMLButtonElement>('.q-opt')));

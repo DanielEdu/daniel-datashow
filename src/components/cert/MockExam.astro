@@ -44,6 +44,7 @@ const L =
 				howto: [
 					'Las preguntas y las opciones salen en orden aleatorio en cada intento.',
 					'Con 45 preguntas se respeta el peso oficial de cada sección.',
+					'Las preguntas están en inglés, como en el examen. Si una no se entiende, usa «Traducir pregunta».',
 					'Puedes avanzar, retroceder y marcar preguntas para revisarlas.',
 					'Si cierras la página, tu intento queda guardado en este navegador.',
 				],
@@ -450,6 +451,11 @@ const counts = [...new Set([20, examSize, total])].filter((n) => n <= total).sor
 		};
 
 		const start = (ids: string[], mode: Mode, timed: boolean) => {
+			// Cada intento empieza en inglés: se cierran las traducciones abiertas antes.
+			pool.forEach((li) => {
+				li.classList.remove('show-es');
+				li.querySelector('[data-translate]')?.setAttribute('aria-expanded', 'false');
+			});
 			const order: Record<string, number[]> = {};
 			ids.forEach((id) => {
 				order[id] = shuffle(Array.from({ length: pool.get(id)!.querySelectorAll('.q-opt').length }, (_, i) => i));

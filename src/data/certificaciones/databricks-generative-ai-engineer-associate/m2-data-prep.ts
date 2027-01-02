@@ -37,6 +37,13 @@ export const m2: QuestionRound[] = [
 					'One chunk per sentence, so that every chunk stays far below the limit of the embedding model',
 					'Split on headers, then split only oversized sections below 512 tokens with overlap, keeping the heading',
 				],
+				stemEs: 'Un equipo de documentación mantiene guías de producto en Markdown. Cada sección `##` cubre un procedimiento. La mayoría de las secciones tiene entre 200 y 400 tokens, y unas pocas superan los 1,500 tokens. El modelo de embeddings es `databricks-bge-large-en`, que tiene una ventana de 512 tokens.\n\n¿Qué estrategia de chunking encaja mejor?',
+				optionsEs: [
+					'Un chunk por documento, para que ningún procedimiento quede dividido entre dos chunks distintos',
+					'Chunks fijos de 1,500 tokens con 200 tokens de solapamiento, ignorando los encabezados de Markdown',
+					'Un chunk por oración, para que cada chunk quede muy por debajo del límite del modelo de embeddings',
+					'Dividir por encabezados y luego dividir solo las secciones demasiado grandes por debajo de 512 tokens, con solapamiento y conservando el encabezado',
+				],
 				answer: 3,
 				explanation:
 					'Header-based splitting respects the structure (one procedure per chunk) and the second, recursive split keeps the few long sections inside the 512-token window, with overlap and the heading preserving context. A whole document or 1,500-token chunks exceed the window, so the text beyond it is not represented in the embedding. One chunk per sentence fits, but it destroys the context of each procedure.',
@@ -58,6 +65,14 @@ export const m2: QuestionRound[] = [
 					'Deduplicate near-identical documents, for example with MinHash, and keep the latest approved version',
 					'Replace the generation model with one that has a larger context window',
 				],
+				stemEs: 'Un asistente RAG indexa PDF de políticas de una unidad compartida, analizados con `ai_parse_document`. Los chunks recuperados suelen estar llenos del encabezado, el pie y el número de página repetidos, y los primeros resultados contienen con frecuencia varias copias casi idénticas de la misma política, algunas de ellas borradores antiguos.\n\n¿Qué DOS pasos de preprocesamiento resuelven estos problemas?',
+				optionsEs: [
+					'Aumentar el número de chunks recuperados para que sea más probable que aparezcan los útiles',
+					'Eliminar los elementos `page_header`, `page_footer` y `page_number` de la salida analizada antes del chunking',
+					'Aumentar el solapamiento de los chunks para que los encabezados se compartan entre chunks vecinos',
+					'Deduplicar los documentos casi idénticos, por ejemplo con MinHash, y conservar la última versión aprobada',
+					'Reemplazar el modelo de generación por uno con una ventana de contexto más grande',
+				],
 				answer: [1, 3],
 				explanation:
 					'`ai_parse_document` labels each element with a type, so page furniture can be removed before chunking. Near-duplicates can be found with locality-sensitive hashing such as MinHash, keeping the authoritative version. Retrieving more chunks or using a larger context window only sends more of the same noise to the model, and more overlap repeats the headers even more.',
@@ -73,6 +88,7 @@ export const m2: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'The sources for a RAG application are HTML pages exported from an intranet. The article text is mixed with navigation menus, sidebars and scripts, and only the article body should be indexed.\n\nWhich Python package should the engineer use?',
 				options: ['`BeautifulSoup`', '`pytesseract`', '`pypdf`', '`python-docx`'],
+				stemEs: 'Las fuentes de una aplicación RAG son páginas HTML exportadas de una intranet. El texto del artículo está mezclado con menús de navegación, barras laterales y scripts, y solo se debe indexar el cuerpo del artículo.\n\n¿Qué paquete de Python debe usar el ingeniero?',
 				answer: 0,
 				explanation:
 					'BeautifulSoup parses HTML, so the engineer can select the article element and discard navigation and script tags. `pytesseract` is OCR for images, `pypdf` reads PDF files and `python-docx` reads Word files; none of them parses HTML. The managed function `ai_parse_document` does not list HTML among its supported formats either.',
@@ -93,6 +109,13 @@ export const m2: QuestionRound[] = [
 					'Add a unique chunk ID, write to a Unity Catalog Delta table with change data feed enabled, then create a Delta Sync index on it',
 					'Write to a Delta table without any key, collect it to pandas and create the index from the DataFrame in memory',
 				],
+				stemEs: 'Un DataFrame contiene texto dividido en chunks y la ruta de cada archivo de origen. El equipo necesita un índice de Databricks AI Search en un endpoint estándar que calcule los embeddings y tome los chunks nuevos y modificados en cada sincronización.\n\n¿Qué secuencia debe seguir el ingeniero?',
+				optionsEs: [
+					'Escribir los chunks como archivos Parquet en un volumen de Unity Catalog y luego crear un índice Delta Sync que apunte al volumen',
+					'Crear un índice Direct Vector Access y luego cargar el DataFrame en el índice con `saveAsTable`',
+					'Agregar un ID de chunk único, escribir en una tabla Delta de Unity Catalog con change data feed activado y luego crear un índice Delta Sync sobre ella',
+					'Escribir en una tabla Delta sin ninguna clave, llevarla a pandas y crear el índice a partir del DataFrame en memoria',
+				],
 				answer: 2,
 				explanation:
 					'A Delta Sync index reads from a table in Unity Catalog, needs a primary key and, on standard endpoints, relies on the change data feed to process only what changed (tables with row tracking get it automatically). A volume with Parquet files is not an index source. A Direct Vector Access index is maintained by the application through the SDK or REST API, not with `saveAsTable`, and does not sync from a table. An in-memory DataFrame cannot be a source, and a primary key is required.',
@@ -108,6 +131,7 @@ export const m2: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A team has an evaluation dataset with user questions and the expected facts for each answer. Answers are often incomplete, and they want to measure whether the retriever returns all the information needed to produce those facts.\n\nWhich MLflow built-in judge should they use?',
 				options: ['`RetrievalGroundedness`', '`RetrievalSufficiency`', '`RelevanceToQuery`', '`Safety`'],
+				stemEs: 'Un equipo tiene un dataset de evaluación con preguntas de usuarios y los hechos esperados en cada respuesta. Las respuestas suelen estar incompletas, y quieren medir si el retriever devuelve toda la información necesaria para producir esos hechos.\n\n¿Qué judge integrado de MLflow deben usar?',
 				answer: 1,
 				explanation:
 					'`RetrievalSufficiency` compares the retrieved context with the ground truth and checks that it contains what is needed, so it requires expectations. `RetrievalGroundedness` checks that the response is supported by whatever was retrieved, even if something is missing. `RelevanceToQuery` judges whether the response addresses the question. `Safety` looks for harmful content.',
@@ -127,6 +151,13 @@ export const m2: QuestionRound[] = [
 					'Send all 50 retrieved chunks to the LLM in the prompt of every single request',
 					'Re-index all the documents with twice the current overlap between consecutive chunks',
 					'Move the index to a storage-optimized endpoint and keep the same query settings',
+				],
+				stemEs: 'En un chatbot RAG, las trazas muestran que el chunk que responde la pregunta casi siempre está entre los 50 primeros resultados de AI Search, pero a menudo no está entre los 5 chunks que se envían al LLM. La aplicación tolera alrededor de un segundo extra de latencia.\n\n¿Qué debe hacer el ingeniero?',
+				optionsEs: [
+					'Activar el reranking, para que un modelo de segunda etapa reordene los candidatos antes de devolver los 5 mejores',
+					'Enviar los 50 chunks recuperados al LLM en el prompt de cada solicitud',
+					'Reindexar todos los documentos con el doble del solapamiento actual entre chunks consecutivos',
+					'Mover el índice a un endpoint storage-optimized y mantener la misma configuración de consulta',
 				],
 				answer: 0,
 				explanation:
@@ -154,6 +185,14 @@ export const m2: QuestionRound[] = [
 					'Draft warranty proposals that the legal team has not approved',
 					'Manuals of products that were discontinued and are no longer supported',
 				],
+				stemEs: 'Una empresa construye un asistente que responde preguntas de reparación y garantía sobre los electrodomésticos que vende hoy. Hay varias colecciones de documentos disponibles.\n\n¿Cuáles DOS debe incluir el ingeniero en el corpus?',
+				optionsEs: [
+					'Los manuales de servicio de los modelos de producto actuales',
+					'Folletos de marketing que describen la historia y los valores de la marca',
+					'Los términos de garantía vigentes',
+					'Borradores de propuestas de garantía que el equipo legal no ha aprobado',
+					'Manuales de productos descontinuados que ya no tienen soporte',
+				],
 				answer: [0, 2],
 				explanation:
 					'The corpus must contain the authoritative, current knowledge that the expected questions need: service manuals for repairs and the warranty terms in force. Brochures add text that does not answer either kind of question. Unapproved drafts and manuals of unsupported products can be retrieved and produce confident but wrong answers.',
@@ -173,6 +212,13 @@ export const m2: QuestionRound[] = [
 					'Index small child chunks and return the larger parent section of each match to the LLM',
 					'Switch to semantic chunking and return only the chunk that matched the question',
 					'Replace vector search with full-text keyword search over the large chunks',
+				],
+				stemEs: 'En una aplicación RAG sobre normas de ingeniería, los chunks pequeños de unos 200 tokens coinciden con precisión con las preguntas, pero al LLM suelen faltarle las excepciones y condiciones escritas en los párrafos de alrededor. Los chunks grandes aportan ese contexto, pero recuperan con mucha menos precisión.\n\n¿Qué diseño de recuperación resuelve ambos problemas?',
+				optionsEs: [
+					'Usar chunks de 100 tokens y recuperar una mayor cantidad para cada pregunta',
+					'Indexar chunks hijos pequeños y devolver al LLM la sección padre, más grande, de cada coincidencia',
+					'Cambiar a chunking semántico y devolver solo el chunk que coincidió con la pregunta',
+					'Reemplazar la búsqueda vectorial por búsqueda de texto completo por palabras clave sobre los chunks grandes',
 				],
 				answer: 1,
 				explanation:
@@ -194,6 +240,13 @@ export const m2: QuestionRound[] = [
 					'Add the report title and section to each chunk before embedding, and keep company and year as filter columns',
 					'Concatenate the reports of all subsidiaries and years into one document before chunking',
 				],
+				stemEs: 'Un índice contiene chunks de los informes anuales de muchas filiales y años. Un chunk como "Operating costs fell 8% compared with the previous period" ("Los costos operativos bajaron un 8% frente al periodo anterior") no dice a qué empresa ni a qué año se refiere, así que el asistente suele responder con cifras del informe equivocado.\n\n¿Qué debe cambiar el ingeniero en el pipeline de datos?',
+				optionsEs: [
+					'Aumentar el solapamiento hasta que los chunks vecinos del mismo informe sean casi idénticos',
+					'Reemplazar el modelo de embeddings por uno que produzca vectores con menos dimensiones',
+					'Agregar el título del informe y la sección a cada chunk antes del embedding, y mantener empresa y año como columnas de filtro',
+					'Concatenar los informes de todas las filiales y años en un solo documento antes del chunking',
+				],
 				answer: 2,
 				explanation:
 					'Contextual enrichment puts the missing information inside the text that is embedded, and metadata columns let the query filter to the right company and year. `ai_prep_search` can generate this context-enriched text. More overlap still may not include the company name and multiplies records. Fewer dimensions do not add information. One giant document removes the boundaries between reports.',
@@ -209,6 +262,7 @@ export const m2: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'An application uses an LLM with an 8,000-token context window. Instructions and the question of the user take up to 1,500 tokens, 1,000 tokens are reserved for the answer, and the retriever passes 10 chunks to the model.\n\nWhich is the largest of these chunk sizes that always fits?',
 				options: ['256 tokens', '512 tokens', '800 tokens', '1,024 tokens'],
+				stemEs: 'Una aplicación usa un LLM con una ventana de contexto de 8,000 tokens. Las instrucciones y la pregunta del usuario ocupan hasta 1,500 tokens, se reservan 1,000 tokens para la respuesta y el retriever pasa 10 chunks al modelo.\n\n¿Cuál es el mayor de estos tamaños de chunk que siempre cabe?',
 				answer: 1,
 				explanation:
 					'The space left for context is 8,000 − 1,500 − 1,000 = 5,500 tokens, or 550 per chunk. 512 is the largest option under that limit (5,120 tokens in total). 256 also fits but is not the largest. 800 tokens need 8,000 tokens of context and 1,024 need 10,240, both far above the 5,500 available.',
@@ -224,6 +278,13 @@ export const m2: QuestionRound[] = [
 				kind: 'scenario',
 				stem: 'A compliance team searches regulations with a RAG tool. Missing even one applicable clause is a serious problem, while a few irrelevant results are acceptable. The team has a labeled set of the relevant clauses for each test question.\n\nWhich retrieval metric should drive their experiments?',
 				options: ['Time to first token', 'Precision@k', 'Mean reciprocal rank (MRR)', 'Recall@k'],
+				stemEs: 'Un equipo de cumplimiento busca en regulaciones con una herramienta RAG. Omitir aunque sea una sola cláusula aplicable es un problema grave, mientras que unos pocos resultados irrelevantes son aceptables. El equipo tiene un conjunto etiquetado con las cláusulas relevantes para cada pregunta de prueba.\n\n¿Qué métrica de recuperación debe guiar sus experimentos?',
+				optionsEs: [
+					'Tiempo hasta el primer token',
+					'Precision@k (precisión)',
+					'Mean reciprocal rank (MRR, rango recíproco medio)',
+					'Recall@k (exhaustividad)',
+				],
 				answer: 3,
 				explanation:
 					'Recall@k is the fraction of the known relevant documents that appear in the top k, which is what "do not miss any clause" means. Precision@k measures how clean the top k is, which matters less here. MRR only looks at the position of the first relevant result, so other missed clauses do not count. Time to first token is a latency metric.',
@@ -243,6 +304,13 @@ export const m2: QuestionRound[] = [
 					'`pypdf`, calling `extract_text` on every page of every file',
 					'`BeautifulSoup` with its built-in HTML parser inside a Python UDF',
 					'`python-docx`, iterating over the paragraphs and tables of each file',
+				],
+				stemEs: 'Un volumen contiene miles de documentos de proveedores. Algunos son PDF digitales, otros son escaneos, y muchos incluyen diseños de varias columnas y tablas que deben conservar su estructura. El equipo quiere una única forma administrada de extraer el contenido a escala.\n\n¿Qué debe usar el ingeniero?',
+				optionsEs: [
+					'`ai_parse_document` sobre los archivos leídos como contenido binario',
+					'`pypdf`, llamando a `extract_text` en cada página de cada archivo',
+					'`BeautifulSoup` con su parser de HTML integrado dentro de una UDF de Python',
+					'`python-docx`, recorriendo los párrafos y las tablas de cada archivo',
 				],
 				answer: 0,
 				explanation:
